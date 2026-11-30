@@ -393,6 +393,8 @@ function signupView(q){
     ${st.authMsg ? notice(esc(st.authMsg.text), st.authMsg.kind) : ''}
     <label class="field">Your name<input id="su_name" name="name" autocomplete="name" required></label>
     <label class="field">Email<input id="su_email" name="email" type="email" autocomplete="email" required></label>
+    <div class="grid2"><label class="field">Mobile<input id="su_phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="07…" required></label>
+    <label class="field">Postcode<input id="su_pc" name="postcode" autocomplete="postal-code" placeholder="GL6 …" required></label></div>
     <label class="field">Password (at least 8 characters)<input id="su_pw" name="password" type="password" autocomplete="new-password" minlength="8" required></label>
     <label class="check"><input id="su_sell" name="sell" type="checkbox" ${q.get('sell') ? 'checked' : ''}><span>I want to sell my surplus on Pitchfork</span></label>
     <label class="check"><input id="su_terms" name="terms" type="checkbox" required><span>I agree to the <a href="#/about" target="_blank">terms and privacy notice</a></span></label>
@@ -422,8 +424,12 @@ async function submitForm(kind, fd){
   } else if (kind === 'signup') {
     if (!fd.get('terms')) { st.authMsg = { text: 'Please agree to the terms to continue.', kind: 'err' }; return refresh(); }
     const wantsToSell = !!fd.get('sell');
+    const phone = (fd.get('phone') || '').trim();
+    const postcode = (fd.get('postcode') || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    if (phone.replace(/[^0-9]/g, '').length < 10 || /[^0-9 +()-]/.test(phone)) { st.authMsg = { text: 'Please enter a mobile number we can reach you on, e.g. 07700 900123.', kind: 'err' }; return refresh(); }
+    if (!/^[A-Z]{1,2}[0-9][A-Z0-9]? ?[0-9][A-Z]{2}$/.test(postcode)) { st.authMsg = { text: 'Please enter a full UK postcode, e.g. GL6 7HR.', kind: 'err' }; return refresh(); }
     const { data: res, error } = await sb.auth.signUp({ email: fd.get('email').trim(), password: fd.get('password'),
-      options: { data: { full_name: fd.get('name').trim(), wants_to_sell: wantsToSell }, emailRedirectTo: siteUrl() } });
+      options: { data: { full_name: fd.get('name').trim(), phone, postcode, wants_to_sell: wantsToSell }, emailRedirectTo: siteUrl() } });
     if (error) { st.authMsg = { text: errMsg(error), kind: 'err' }; return refresh(); }
     if (!res.session) { st.authMsg = { text: 'Nearly there: check your email and tap the link to confirm your account.', kind: '' }; return go('#/login'); }
     await afterSignIn(); go(wantsToSell ? '#/sell' : nextHash());
@@ -712,13 +718,19 @@ async function adminView(parts){
   } else if (tab === 'people') {
     const r = await data('admin:people', async () => { const { data: rows, error } = await sb.from('profiles').select('*').order('created_at', { ascending: false }); return { data: rows || [], error }; });
     const all = r.data || [];
-    body = `<span class="small muted">${all.length} accounts · ${all.filter(p => p.role === 'seller').length} sellers · ${all.filter(p => p.role === 'admin').length} admins</span>
+    body = `<div class="row between wrap" style="gap:8px"><span class="small muted">${all.length} accounts · ${all.filter(p => p.role === 'seller').length} sellers · ${all.filter(p => p.role === 'admin').length} admins</span><button class="btn btn-sm btn-line" data-act="ad-people-csv">${ic('download',16,2)}Download CSV</button></div>
       ${r.error ? notice(errMsg(r.error), 'err') : ''}
-      <div class="card scroll-x"><table class="data"><thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Joined</th><th>Role</th></tr></thead><tbody>
-      ${all.map(p => `<tr><td>${esc(p.full_name)}</td><td>${esc(p.email)}</td><td class="num">${esc(p.phone)}</td><td class="num">${fmtDate(p.created_at)}</td><td><select aria-label="Role for ${esc(p.email)}" data-role="${p.id}" ${p.id === uid() ? 'disabled' : ''}>${['buyer', 'seller', 'admin'].map(x => `<option ${p.role === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td></tr>`).join('')}
+      <div class="card scroll-x"><table class="data"><thead><tr><th>Name</th><th>Email</th><th>Mobile</th><th>Postcode</th><th>Joined</th><th>Role</th></tr></thead><tbody>
+      ${all.map(p => `<tr><td>${esc(p.full_name)}</td><td>${esc(p.email)}</td><td class="num">${esc(p.phone)}</td><td class="num">${esc(p.postcode)}</td><td class="num">${fmtDate(p.created_at)}</td><td><select aria-label="Role for ${esc(p.email)}" data-role="${p.id}" ${p.id === uid() ? 'disabled' : ''}>${['buyer', 'seller', 'admin'].map(x => `<option ${p.role === x ? 'selected' : ''}>${x}</option>`).join('')}</select></td></tr>`).join('')}
       </tbody></table></div>`;
   }
   return { html: `${topbar('', 'Admin')}<main class="main">${tabs}${body}</main>${tabbar('admin')}` };
+}
+function saveCsv(name, head, rows){
+  const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const blob = new Blob([[head, ...rows].map(r => r.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name + '-' + new Date().toISOString().slice(0, 10) + '.csv';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 function downloadCsv(rows){
   const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
@@ -860,6 +872,9 @@ app.addEventListener('click', async (e) => {
     case 'ad-new': { const { data: row, error } = await sb.from('sellers').insert({ owner_id: uid(), name: '' }).select().single();
       if (error) return toast(errMsg(error)); invalidate('admin'); st.ed = null; return go('#/admin/seller/' + row.id); }
     case 'ad-csv': { const r = await data('admin:orders', async () => ({ data: [] })); return downloadCsv(r.data || []); }
+    case 'ad-people-csv': { const r = await data('admin:people', async () => ({ data: [] }));
+      return saveCsv('pitchfork-people', ['Name', 'Email', 'Mobile', 'Postcode', 'Address', 'Town', 'Role', 'Joined'],
+        (r.data || []).map(p => [p.full_name, p.email, p.phone, p.postcode, p.address, p.town, p.role, new Date(p.created_at).toISOString()])); }
   }
   if (!E) return;
   const s = E.seller;
