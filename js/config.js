@@ -1,4 +1,4 @@
-// Public settings for the Pitchfork website.
+// Public settings for the Pitchforke website.
 // The publishable (anon) key is designed to be public: the database's
 // security rules decide what each visitor can see and change.
 // Never put the secret / service_role key in this file.

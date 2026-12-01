@@ -1,4 +1,4 @@
-/* Pitchfork website: buyers, sellers and admin, backed by Supabase. */
+/* Pitchforke website: buyers, sellers and admin, backed by Supabase. */
 (function(){
 'use strict';
 
@@ -7,7 +7,7 @@ const IMG = window.PITCHFORK_IMG;
 const app = document.getElementById('app');
 
 if (!window.supabase || !window.L) {
-  app.innerHTML = '<div class="main"><div class="notice err">Pitchfork could not load. Check your connection and refresh the page.</div></div>';
+  app.innerHTML = '<div class="main"><div class="notice err">Pitchforke could not load. Check your connection and refresh the page.</div></div>';
   return;
 }
 const sb = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
@@ -105,9 +105,11 @@ function sitebar(){
   const n = basketCount();
   const links = [['#/', 'Explore', 'home'], ['#/basket', 'Basket', 'basket'], ['#/sell', 'Sell', 'sell'], ['#/account', uid() ? 'Account' : 'Log in', 'account']];
   if (isAdmin()) links.push(['#/admin', 'Admin', 'admin']);
-  return `<nav class="sitebar" aria-label="Main"><div class="sb-in"><a href="#/" class="brand">${ic('fork',26,2,'#F6E3B8')}Pitchfork</a><span class="grow"></span>
+  return `<nav class="sitebar" aria-label="Main"><div class="sb-in"><a href="#/" class="brand">${wordmark()}</a><span class="grow"></span>
     ${links.map(l => `<a href="${l[0]}" class="sb-link" ${active === l[2] ? 'aria-current="page"' : ''}>${l[1]}${l[2] === 'basket' && n ? `<span class="sb-badge">${n}</span>` : ''}</a>`).join('')}</div></nav>`;
 }
+/* Wordmark: "Pitchfork" plus a spiked pitchfork on its side as the final E */
+const wordmark = () => `<span aria-label="Pitchforke" role="img" class="wordmark"><span aria-hidden="true">Pitchfork</span><svg class="fork-e" viewBox="0 1.5 40 47" aria-hidden="true"><path d="M12 5V45 M12 25H2.5" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path d="M11 1.5L38 5L11 8.5Z M11 21.5L35 25L11 28.5Z M11 41.5L38 45L11 48.5Z" fill="currentColor"/></svg></span>`;
 function basketCount(){ return Object.values(st.basket.qty).reduce((a, b) => a + (b || 0), 0); }
 function tabbar(active){
   const n = basketCount();
@@ -218,7 +220,7 @@ async function homeView(){
   const heading = st.cat === 'all' ? 'Selling near you' : catLabel(st.cat) + ' near you';
   const html = `
   <header class="hero">
-    <div class="row between m-only"><a href="#/" class="brand">${ic('fork',30,2,'#F6E3B8')}Pitchfork</a></div>
+    <div class="row between m-only"><a href="#/" class="brand">${wordmark()}</a></div>
     <p class="hero-tag" style="font-size:15px">Buy direct from local small producers</p>
     <div class="row" style="gap:6px;align-self:flex-start;padding:6px 12px 6px 8px;border-radius:999px;background:var(--brand-dk);font-size:13px;font-weight:600">${ic('pinMark',16,2.2,'#D8B572')}Within ${CFG.radiusMiles} miles of ${esc(CFG.centre.name)}</div>
   </header>
@@ -238,8 +240,8 @@ async function homeView(){
           <span class="col grow" style="gap:2px"><strong style="font-size:15px">${esc(s.name)}</strong><span class="small muted">${esc(s.place || CFG.centre.name)}${d != null ? ' · ' + d.toFixed(1) + ' mi' : ''}</span>${names ? `<span class="small">${esc(names)}</span>` : ''}</span>${ic('next',18,2,'#54606A')}</a>`; }).join('')}</div>
     </section>
     <a href="#/sell" class="row" style="gap:14px;padding:16px;border-radius:18px;background:var(--honey);color:var(--ink);text-decoration:none">${ic('gate',34,1.8)}
-      <span class="col grow" style="gap:2px"><span class="display" style="font-weight:800;font-size:17px">More than your freezer can hold?</span><span style="font-size:14px">Sell your surplus to neighbours with Pitchfork.</span></span>${ic('next',18,2.2)}</a>
-    <p class="small muted" style="text-align:center"><a href="#/about">About Pitchfork, terms and privacy</a></p>
+      <span class="col grow" style="gap:2px"><span class="display" style="font-weight:800;font-size:17px">More than your freezer can hold?</span><span style="font-size:14px">Sell your surplus to neighbours with Pitchforke.</span></span>${ic('next',18,2.2)}</a>
+    <p class="small muted" style="text-align:center"><a href="#/about">About Pitchforke, terms and privacy</a></p>
     </div>
   </main>${tabbar('home')}`;
   return { html };
@@ -249,7 +251,7 @@ async function homeView(){
 async function sellerView(id){
   const r = await fetchSeller(id);
   const s = r.data;
-  if (!s) return { html: `${topbar('#/', 'Seller')}<main class="main">${notice(r.error ? 'Couldn’t load this page. Please try again.' : 'This seller isn’t on Pitchfork at the moment.', r.error ? 'err' : '')}</main>${tabbar('home')}` };
+  if (!s) return { html: `${topbar('#/', 'Seller')}<main class="main">${notice(r.error ? 'Couldn’t load this page. Please try again.' : 'This seller isn’t on Pitchforke at the moment.', r.error ? 'err' : '')}</main>${tabbar('home')}` };
   const isPublic = s.status === 'approved' && s.live;
   let notifySet = new Set();
   if (uid() && (s.coming_soon || []).length) {
@@ -268,7 +270,7 @@ async function sellerView(id){
     <div class="badgepic">${nat(mainCat(s), 60)}</div></div>
   <main class="main cols" style="padding-top:46px;gap:22px">
    <div class="c">
-    ${!isPublic ? notice(s.status !== 'approved' ? 'Preview: this page isn’t public yet. It appears on Pitchfork once it’s approved and switched live.' : 'Preview: this page is hidden. Switch it live to show it on the map.', 'warn') : ''}
+    ${!isPublic ? notice(s.status !== 'approved' ? 'Preview: this page isn’t public yet. It appears on Pitchforke once it’s approved and switched live.' : 'Preview: this page is hidden. Switch it live to show it on the map.', 'warn') : ''}
     <div class="col" style="gap:6px;order:1"><h1 style="font-weight:800;font-size:28px;letter-spacing:-.02em">${esc(s.name) || '[Seller name]'}</h1>
       <p class="muted" style="font-size:14px">${[esc(s.person), esc(s.place), d != null ? d.toFixed(1) + ' mi' : ''].filter(Boolean).join(' · ')}</p>
       <div class="row wrap" style="gap:6px;margin-top:4px">${chips.map(c => `<span class="chip">${c}</span>`).join('')}</div></div>
@@ -341,7 +343,7 @@ async function basketView(){
       <div class="row between"><span>Subtotal</span><span class="num">${gbp(subtotal)}</span></div>
       <div class="row between"><span>${mode === 'deliver' ? 'Delivery' : 'Gate collection'}</span><span class="num">${fee ? gbp(fee) : 'Free'}</span></div>
       <div class="row between display" style="font-size:18px;font-weight:800;padding-top:8px;border-top:1px solid var(--line2)"><span>Total</span><span class="num">${gbp(subtotal + fee)}</span></div>
-      <p class="small muted">No card needed. Pitchfork passes your reservation to ${esc(s.name)} and you pay them directly.</p>
+      <p class="small muted">No card needed. Pitchforke passes your reservation to ${esc(s.name)} and you pay them directly.</p>
     </section>
     ${st.reserveError ? `<div style="order:5">${notice(esc(st.reserveError), 'err')}</div>` : ''}
     ${uid() ? '' : `<div style="order:6">${signInPrompt('Log in or create an account to reserve', '/basket')}</div>`}
@@ -420,7 +422,7 @@ function signupView(q){
     <div class="grid2"><label class="field">Mobile<input id="su_phone" name="phone" type="tel" autocomplete="tel" inputmode="tel" placeholder="07…" required></label>
     <label class="field">Postcode<input id="su_pc" name="postcode" autocomplete="postal-code" placeholder="GL6 …" required></label></div>
     <label class="field">Password (at least 8 characters)<input id="su_pw" name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-    <label class="check"><input id="su_sell" name="sell" type="checkbox" ${q.get('sell') ? 'checked' : ''}><span>I want to sell my surplus on Pitchfork</span></label>
+    <label class="check"><input id="su_sell" name="sell" type="checkbox" ${q.get('sell') ? 'checked' : ''}><span>I want to sell my surplus on Pitchforke</span></label>
     <label class="check"><input id="su_terms" name="terms" type="checkbox" required><span>I agree to the <a href="#/about" target="_blank">terms and privacy notice</a></span></label>
     <button class="btn btn-brand full" type="submit">Create account</button>
     <p class="small muted">Already have an account? <a href="#/login${q.get('next') ? '?next=' + encodeURIComponent(q.get('next')) : ''}">Log in</a></p></form>`) };
@@ -478,7 +480,7 @@ async function afterSignIn(){
 
 /* ---------- Account ---------- */
 async function accountView(){
-  if (!uid()) return { html: `${topbar('', 'Account')}<main class="main narrow">${signInPrompt('Log in to see your reservations and details', '/account')}<p class="small muted"><a href="#/about">About Pitchfork, terms and privacy</a></p></main>${tabbar('account')}` };
+  if (!uid()) return { html: `${topbar('', 'Account')}<main class="main narrow">${signInPrompt('Log in to see your reservations and details', '/account')}<p class="small muted"><a href="#/about">About Pitchforke, terms and privacy</a></p></main>${tabbar('account')}` };
   const p = st.profile || {};
   const r = await data('myorders', async () => { const { data: rows, error } = await sb.from('orders').select('*, order_lines(*), sellers(name)').eq('buyer_id', uid()).order('created_at', { ascending: false }); return { data: rows || [], error }; });
   const html = `${topbar('', 'Account', `<button class="textbtn" data-act="signout">Log out</button>`)}
@@ -498,7 +500,7 @@ async function accountView(){
       <div class="grid2"><label class="field">Village or town<input id="pr_town" name="town" autocomplete="address-level2" value="${esc(p.town)}"></label><label class="field">Postcode<input id="pr_pc" name="postcode" autocomplete="postal-code" value="${esc(p.postcode)}"></label></div>
       <button class="btn btn-brand" type="submit">Save my details</button>
     </form>
-    <p class="small muted"><a href="#/about">About Pitchfork, terms and privacy</a></p>
+    <p class="small muted"><a href="#/about">About Pitchforke, terms and privacy</a></p>
    </div>
   </main>${tabbar('account')}`;
   return { html };
@@ -506,7 +508,7 @@ async function accountView(){
 
 /* ---------- Sell: the seller's own pages ---------- */
 async function sellView(parts){
-  if (!uid()) return { html: `${topbar('', 'Sell on Pitchfork')}<main class="main narrow">
+  if (!uid()) return { html: `${topbar('', 'Sell on Pitchforke')}<main class="main narrow">
     <section class="col" style="gap:8px"><h2>Got more than your freezer can hold?</h2><p class="muted" style="line-height:1.5">Sell your surplus meat, veg and fruit to neighbours within ${CFG.radiusMiles} miles of ${esc(CFG.centre.name)}. Buyers reserve online, then pay you and collect from your gate.</p></section>
     <div class="card col" style="padding:18px;gap:10px"><strong>Create a free seller account</strong><div class="row wrap" style="gap:10px"><a class="btn btn-brand" href="#/signup?sell=1&next=${encodeURIComponent('/sell')}">Sign up to sell</a><a class="btn btn-line" href="#/login?next=${encodeURIComponent('/sell')}">Log in</a></div></div>
   </main>${tabbar('sell')}` };
@@ -524,7 +526,7 @@ async function sellView(parts){
       <label class="check"><input id="ns_food" name="food" type="checkbox" required><span>I’m registered as a food business with my local council, or I only sell produce that doesn’t need registration</span></label>
       ${st.formErr ? notice(esc(st.formErr), 'err') : ''}
       <button class="btn btn-brand" type="submit">Create page</button>
-      <p class="small muted">New pages are checked by the Pitchfork team before they appear on the map. You can set everything up straight away.</p>
+      <p class="small muted">New pages are checked by the Pitchforke team before they appear on the map. You can set everything up straight away.</p>
     </form>
   </main>${tabbar('sell')}`;
   return { html };
@@ -554,11 +556,11 @@ async function editorView(id, admin){
   const E = st.ed, s = E.seller, pv = E.priv, d = miles(s), cover = photoUrl(s.cover_path);
   const back = admin ? '#/admin' : (st.cache.mysellers && (st.cache.mysellers.data || []).length > 1 ? '#/sell?list=1' : '#/');
   const newOrders = E.orders.filter(o => o.status === 'new').length;
-  const statusText = { pending: 'Waiting for approval. Set up your page now; it goes on the map once Pitchfork approves it and you switch it live.', suspended: 'This page has been suspended by Pitchfork and isn’t shown to buyers.' }[s.status];
+  const statusText = { pending: 'Waiting for approval. Set up your page now; it goes on the map once Pitchforke approves it and you switch it live.', suspended: 'This page has been suspended by Pitchforke and isn’t shown to buyers.' }[s.status];
   const html = `
   <header class="hero" style="gap:12px">
     <div class="row" style="gap:10px"><a href="${back}" class="round" style="background:var(--brand-dk);color:#fff" aria-label="Back">${ic('back',22,2.2)}</a>
-      <div class="col grow"><span style="font-size:12px;font-weight:700;letter-spacing:.04em">${admin ? 'Pitchfork · Admin' : 'Pitchfork · Sell'}</span><h1 id="ed_title" style="font-weight:800;font-size:22px">${esc(s.name) || 'New seller page'}</h1></div>
+      <div class="col grow"><span style="font-size:12px;font-weight:700;letter-spacing:.04em">${admin ? 'Pitchforke · Admin' : 'Pitchforke · Sell'}</span><h1 id="ed_title" style="font-weight:800;font-size:22px">${esc(s.name) || 'New seller page'}</h1></div>
       <span class="status ${s.status}">${s.status}</span></div>
     <div class="row" style="padding:12px 14px;border-radius:14px;background:var(--brand-dk)">
       <div class="col grow" style="gap:2px"><strong>${s.live ? 'Switched live' : 'Hidden'}</strong><span class="small">${s.status !== 'approved' ? 'Shows on the map once approved' : s.live ? 'Buyers can see this page' : 'Buyers can’t see this page'}</span></div>
@@ -644,7 +646,7 @@ async function editorView(id, admin){
     </div></section>
 
     <fieldset style="order:9"><legend>Contact details</legend>
-      <p class="small muted" style="margin-top:-6px">Private: only you and the Pitchfork team see these.</p>
+      <p class="small muted" style="margin-top:-6px">Private: only you and the Pitchforke team see these.</p>
       <div class="grid2"><label class="field">Mobile<input id="pv_phone" data-pv="phone" type="tel" value="${esc(pv.phone)}"></label><label class="field">Email<input id="pv_email" data-pv="email" type="email" value="${esc(pv.email)}"></label></div>
       <label class="field">Address<input id="pv_addr" data-pv="address" value="${esc(pv.address)}"></label>
       <label class="field">Postcode<input id="pv_pc" data-pv="postcode" value="${esc(pv.postcode)}"></label>
@@ -717,7 +719,7 @@ async function adminView(parts){
   if (!uid()) return { html: `${topbar('', 'Admin')}<main class="main narrow">${signInPrompt('Log in as an admin', '/admin')}</main>${tabbar('admin')}` };
   if (!isAdmin()) {
     await loadProfile();
-    if (!isAdmin()) return { html: `${topbar('#/', 'Admin')}<main class="main">${notice('This area is for the Pitchfork team.', 'warn')}
+    if (!isAdmin()) return { html: `${topbar('#/', 'Admin')}<main class="main">${notice('This area is for the Pitchforke team.', 'warn')}
       <div class="card col small" style="padding:14px;gap:4px"><strong>What the site can see</strong>
         <span>Signed in as: ${esc(st.session.user.email)}</span>
         <span>Account id: <span class="num">${esc(uid())}</span></span>
@@ -776,11 +778,11 @@ function downloadCsv(rows){
 
 /* ---------- About / terms ---------- */
 function aboutView(){
-  return { html: `${topbar('#/', 'About Pitchfork')}<main class="main narrow" style="line-height:1.55">
-    <section class="section"><h2>What Pitchfork is</h2><p>Pitchfork helps smallholders and hobby farmers within ${CFG.radiusMiles} miles of ${esc(CFG.centre.name)} sell their surplus to neighbours. Buyers reserve online; sellers get in touch to arrange payment and collection or delivery.</p>
-    <p>Pitchfork introduces buyers and sellers. Each sale is between the buyer and the seller. Pitchfork doesn’t take payments and isn’t a party to the sale.</p></section>
-    <section class="section"><h2>Terms of use</h2><p class="muted">[Your terms of use go here: who can sell, sellers’ responsibility for food safety, labelling and registration, cancellations, and how Pitchfork can remove pages.]</p></section>
-    <section class="section"><h2>Privacy notice</h2><p class="muted">[Your privacy notice goes here: who runs Pitchfork, what personal data is collected (account, contact and order details), why, who sees it (the seller you reserve from sees your name and contact details), how long it is kept, and how to ask for it to be deleted.]</p></section>
+  return { html: `${topbar('#/', 'About Pitchforke')}<main class="main narrow" style="line-height:1.55">
+    <section class="section"><h2>What Pitchforke is</h2><p>Pitchforke helps smallholders and hobby farmers within ${CFG.radiusMiles} miles of ${esc(CFG.centre.name)} sell their surplus to neighbours. Buyers reserve online; sellers get in touch to arrange payment and collection or delivery.</p>
+    <p>Pitchforke introduces buyers and sellers. Each sale is between the buyer and the seller. Pitchforke doesn’t take payments and isn’t a party to the sale.</p></section>
+    <section class="section"><h2>Terms of use</h2><p class="muted">[Your terms of use go here: who can sell, sellers’ responsibility for food safety, labelling and registration, cancellations, and how Pitchforke can remove pages.]</p></section>
+    <section class="section"><h2>Privacy notice</h2><p class="muted">[Your privacy notice goes here: who runs Pitchforke, what personal data is collected (account, contact and order details), why, who sees it (the seller you reserve from sees your name and contact details), how long it is kept, and how to ask for it to be deleted.]</p></section>
     <section class="section"><h2>Contact</h2><p class="muted">[Your contact email]</p></section>
   </main>${tabbar('home')}` };
 }
