@@ -98,6 +98,16 @@ const fetchSeller = (id) => data('seller:' + id, async () => {
 const stepper = (id, q, max, act) =>
   `<div class="stepper"><button data-act="${act}-dec" data-id="${id}" ${q<=0?'disabled':''} aria-label="One less">${ic('minus',18,2.2)}</button><span>${q}</span><button class="plus" data-act="${act}-inc" data-id="${id}" ${q>=max?'disabled':''} aria-label="One more">${ic('plus',18,2.2)}</button></div>`;
 const topbar = (back, title, extra='') => `<header class="topbar">${back ? `<a href="${back}" class="round" aria-label="Back">${ic('back',22,2.2)}</a>` : ''}<h1 class="grow">${title}</h1>${extra}</header>`;
+/* Desktop top navigation (hidden on phones, where the bottom tab bar is used) */
+function sitebar(){
+  const p = parseHash().parts[0] || '';
+  const active = { '': 'home', seller: 'home', about: 'home', basket: 'basket', sell: 'sell', account: 'account', order: 'account', login: 'account', signup: 'account', admin: 'admin' }[p] || '';
+  const n = basketCount();
+  const links = [['#/', 'Explore', 'home'], ['#/basket', 'Basket', 'basket'], ['#/sell', 'Sell', 'sell'], ['#/account', uid() ? 'Account' : 'Log in', 'account']];
+  if (isAdmin()) links.push(['#/admin', 'Admin', 'admin']);
+  return `<nav class="sitebar" aria-label="Main"><div class="sb-in"><a href="#/" class="brand">${ic('fork',26,2,'#F6E3B8')}Pitchfork</a><span class="grow"></span>
+    ${links.map(l => `<a href="${l[0]}" class="sb-link" ${active === l[2] ? 'aria-current="page"' : ''}>${l[1]}${l[2] === 'basket' && n ? `<span class="sb-badge">${n}</span>` : ''}</a>`).join('')}</div></nav>`;
+}
 function basketCount(){ return Object.values(st.basket.qty).reduce((a, b) => a + (b || 0), 0); }
 function tabbar(active){
   const n = basketCount();
@@ -208,25 +218,29 @@ async function homeView(){
   const heading = st.cat === 'all' ? 'Selling near you' : catLabel(st.cat) + ' near you';
   const html = `
   <header class="hero">
-    <div class="row between"><a href="#/" class="brand">${ic('fork',30,2,'#F6E3B8')}Pitchfork</a></div>
-    <p style="font-size:15px">Buy direct from local small producers</p>
+    <div class="row between m-only"><a href="#/" class="brand">${ic('fork',30,2,'#F6E3B8')}Pitchfork</a></div>
+    <p class="hero-tag" style="font-size:15px">Buy direct from local small producers</p>
     <div class="row" style="gap:6px;align-self:flex-start;padding:6px 12px 6px 8px;border-radius:999px;background:var(--brand-dk);font-size:13px;font-weight:600">${ic('pinMark',16,2.2,'#D8B572')}Within ${CFG.radiusMiles} miles of ${esc(CFG.centre.name)}</div>
   </header>
-  <main class="main">
+  <main class="main home-grid">
+    <div class="home-map">
     <nav class="filters" aria-label="Filter by produce">${CATS.map(([id, l]) => `<button data-act="cat" data-id="${id}" aria-pressed="${st.cat === id}">${nat(id, 28)}<span>${l}</span></button>`).join('')}</nav>
     <section class="map-wrap" aria-label="Map of local sellers">${illustratedMap(shown)}</section>
+    </div>
+    <div class="home-list">
     <section class="section">
       <div class="row between" style="align-items:baseline"><h2 style="font-size:21px">${heading}</h2><span class="small muted">${shown.length} seller${shown.length === 1 ? '' : 's'}</span></div>
       ${r.error ? notice('Couldn’t load sellers. Check your connection and refresh.', 'err') : ''}
       ${!r.error && !all.length ? `<div class="card col" style="padding:18px;gap:6px"><strong style="font-size:16px">No sellers yet</strong><span class="small muted">Local sellers will appear here and on the map as they join.</span></div>` : ''}
       ${all.length && !shown.length ? `<div class="card" style="padding:16px"><span class="small muted">Nobody is selling ${esc(catLabel(st.cat).toLowerCase())} right now.</span></div>` : ''}
-      ${shown.map(s => { const d = miles(s), names = forSale(s).slice(0, 3).map(i => i.name).join(', ');
+      <div class="card-grid">${shown.map(s => { const d = miles(s), names = forSale(s).slice(0, 3).map(i => i.name).join(', ');
         return `<a href="#/seller/${s.id}" class="card list-link">${sellerThumb(s, 48)}
-          <span class="col grow" style="gap:2px"><strong style="font-size:15px">${esc(s.name)}</strong><span class="small muted">${esc(s.place || CFG.centre.name)}${d != null ? ' · ' + d.toFixed(1) + ' mi' : ''}</span>${names ? `<span class="small">${esc(names)}</span>` : ''}</span>${ic('next',18,2,'#54606A')}</a>`; }).join('')}
+          <span class="col grow" style="gap:2px"><strong style="font-size:15px">${esc(s.name)}</strong><span class="small muted">${esc(s.place || CFG.centre.name)}${d != null ? ' · ' + d.toFixed(1) + ' mi' : ''}</span>${names ? `<span class="small">${esc(names)}</span>` : ''}</span>${ic('next',18,2,'#54606A')}</a>`; }).join('')}</div>
     </section>
     <a href="#/sell" class="row" style="gap:14px;padding:16px;border-radius:18px;background:var(--honey);color:var(--ink);text-decoration:none">${ic('gate',34,1.8)}
       <span class="col grow" style="gap:2px"><span class="display" style="font-weight:800;font-size:17px">More than your freezer can hold?</span><span style="font-size:14px">Sell your surplus to neighbours with Pitchfork.</span></span>${ic('next',18,2.2)}</a>
     <p class="small muted" style="text-align:center"><a href="#/about">About Pitchfork, terms and privacy</a></p>
+    </div>
   </main>${tabbar('home')}`;
   return { html };
 }
@@ -252,13 +266,25 @@ async function sellerView(id){
   <div class="cover">${cover ? `<img src="${esc(cover)}" alt="">` : `<svg width="100%" height="220" viewBox="0 0 390 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true" style="position:absolute;inset:0"><rect width="390" height="220" fill="#CFE0D6"/><circle cx="318" cy="56" r="22" fill="#D8B572"/><path d="M0 128c60-30 120-36 190-16s130 4 200-26v134H0z" fill="#A9C493"/><path d="M0 158c80-28 150-20 220 0s120 10 170-6v68H0z" fill="#7FA66B"/><path d="M0 192c90-16 190-12 290 4 40 6 70 4 100-2v26H0z" fill="#4F7B4A"/></svg>`}
     <a href="#/" class="round" style="position:absolute;left:16px;top:calc(16px + env(safe-area-inset-top,0px));background:#fff;box-shadow:0 2px 6px rgba(30,42,51,.2)" aria-label="Back to map">${ic('back',22,2.2)}</a>
     <div class="badgepic">${nat(mainCat(s), 60)}</div></div>
-  <main class="main" style="padding-top:46px;gap:22px">
+  <main class="main cols" style="padding-top:46px;gap:22px">
+   <div class="c">
     ${!isPublic ? notice(s.status !== 'approved' ? 'Preview: this page isn’t public yet. It appears on Pitchfork once it’s approved and switched live.' : 'Preview: this page is hidden. Switch it live to show it on the map.', 'warn') : ''}
-    <div class="col" style="gap:6px"><h1 style="font-weight:800;font-size:28px;letter-spacing:-.02em">${esc(s.name) || '[Seller name]'}</h1>
+    <div class="col" style="gap:6px;order:1"><h1 style="font-weight:800;font-size:28px;letter-spacing:-.02em">${esc(s.name) || '[Seller name]'}</h1>
       <p class="muted" style="font-size:14px">${[esc(s.person), esc(s.place), d != null ? d.toFixed(1) + ' mi' : ''].filter(Boolean).join(' · ')}</p>
       <div class="row wrap" style="gap:6px;margin-top:4px">${chips.map(c => `<span class="chip">${c}</span>`).join('')}</div></div>
-    ${s.about ? `<section class="section"><h2>About us</h2><p class="pre" style="font-size:15px;line-height:1.55">${esc(s.about)}</p></section>` : ''}
-    <section class="section"><h2>In the freezer now</h2>
+    ${s.about ? `<section class="section" style="order:2"><h2>About us</h2><p class="pre" style="font-size:15px;line-height:1.55">${esc(s.about)}</p></section>` : ''}
+    ${(s.coming_soon || []).length ? `<section class="section" style="order:4"><h2>Coming soon</h2>
+      ${s.coming_soon.slice().sort(bySort).map(x => { const on = notifySet.has(x.id);
+        return `<div class="soon"><div class="col grow" style="gap:2px"><strong>${esc(x.name)}</strong>${x.when_text ? `<span class="small muted">${esc(x.when_text)}</span>` : ''}</div>
+        ${isPublic ? `<button class="btn btn-sm ${on ? 'btn-brand' : 'btn-line'}" data-act="notify" data-id="${x.id}" aria-pressed="${on}">${ic(on ? 'check' : 'bell', 16, 2.2)}${on ? 'On the list' : 'Notify me'}</button>` : ''}</div>`; }).join('')}</section>` : ''}
+    ${s.collect || s.deliver ? `<section class="section" style="order:5"><h2>Collection &amp; delivery</h2><div class="card col">
+      ${s.collect ? `<div class="row" style="padding:14px;align-items:flex-start">${ic('gate',26,1.8,'#8B6B4A')}<div class="col" style="gap:2px"><strong>Collect from the farm gate</strong><span class="small muted pre">${esc(s.collect_times) || 'Times arranged with the seller.'}</span><span class="small muted">Exact location shared after you reserve.</span></div></div>` : ''}
+      ${s.collect && s.deliver ? '<div class="divider"></div>' : ''}
+      ${s.deliver ? `<div class="row" style="padding:14px;align-items:flex-start">${ic('van',26,1.8,'#8B6B4A')}<div class="col" style="gap:2px"><strong>Local delivery</strong><span class="small muted">${esc(s.delivery_text) || 'Nearby'} · ${Number(s.delivery_fee) ? gbp(s.delivery_fee) : 'Free'}</span></div></div>` : ''}
+    </div></section>` : ''}
+   </div>
+   <div class="c side">
+    <section class="section" style="order:3"><h2>In the freezer now</h2>
       ${items.length ? items.map(i => { const q = mine ? (st.basket.qty[i.id] || 0) : 0, ph = photoUrl(i.photo_path);
         return `<div class="card row" style="padding:12px">
           ${ph ? `<button class="thumb" data-act="zoom" data-id="${i.id}" aria-label="View photo of ${esc(i.name)}"><img src="${esc(ph)}" alt="" loading="lazy"></button>` : `<span class="thumb" aria-hidden="true">${nat(mainCat(s), 34)}</span>`}
@@ -266,17 +292,10 @@ async function sellerView(id){
             <span style="font-size:14px"><strong>${gbp(i.price)}</strong> <span style="font-size:12px;color:#8A4B10;font-weight:600">${i.stock <= 0 ? 'Sold out' : i.stock <= 3 ? 'Only ' + i.stock + ' left' : i.stock + ' in stock'}</span></span></div>
           ${isPublic ? stepper(i.id, q, i.stock, 'q') : ''}</div>`; }).join('') : `<div class="card" style="padding:16px"><span class="small muted">Nothing in the freezer right now.</span></div>`}
     </section>
-    ${(s.coming_soon || []).length ? `<section class="section"><h2>Coming soon</h2>
-      ${s.coming_soon.slice().sort(bySort).map(x => { const on = notifySet.has(x.id);
-        return `<div class="soon"><div class="col grow" style="gap:2px"><strong>${esc(x.name)}</strong>${x.when_text ? `<span class="small muted">${esc(x.when_text)}</span>` : ''}</div>
-        ${isPublic ? `<button class="btn btn-sm ${on ? 'btn-brand' : 'btn-line'}" data-act="notify" data-id="${x.id}" aria-pressed="${on}">${ic(on ? 'check' : 'bell', 16, 2.2)}${on ? 'On the list' : 'Notify me'}</button>` : ''}</div>`; }).join('')}</section>` : ''}
-    ${s.collect || s.deliver ? `<section class="section"><h2>Collection &amp; delivery</h2><div class="card col">
-      ${s.collect ? `<div class="row" style="padding:14px;align-items:flex-start">${ic('gate',26,1.8,'#8B6B4A')}<div class="col" style="gap:2px"><strong>Collect from the farm gate</strong><span class="small muted pre">${esc(s.collect_times) || 'Times arranged with the seller.'}</span><span class="small muted">Exact location shared after you reserve.</span></div></div>` : ''}
-      ${s.collect && s.deliver ? '<div class="divider"></div>' : ''}
-      ${s.deliver ? `<div class="row" style="padding:14px;align-items:flex-start">${ic('van',26,1.8,'#8B6B4A')}<div class="col" style="gap:2px"><strong>Local delivery</strong><span class="small muted">${esc(s.delivery_text) || 'Nearby'} · ${Number(s.delivery_fee) ? gbp(s.delivery_fee) : 'Free'}</span></div></div>` : ''}
-    </div></section>` : ''}
+    ${isPublic ? `<div class="d-only">${count ? `<a href="#/basket" class="btn btn-brand full" style="justify-content:space-between"><span>Basket · ${count} item${count === 1 ? '' : 's'}</span><span>${gbp(sub)}</span></a>` : `<div class="btn full" style="background:var(--rule);color:var(--muted);font-weight:600">Add something from the freezer</div>`}</div>` : ''}
+   </div>
   </main>
-  ${isPublic ? `<div class="bottom">${count ? `<a href="#/basket" class="btn btn-brand full" style="justify-content:space-between"><span>Basket · ${count} item${count === 1 ? '' : 's'}</span><span>${gbp(sub)}</span></a>` : `<div class="btn full" style="background:var(--rule);color:var(--muted);font-weight:600">Add something from the freezer</div>`}</div>` : ''}
+  ${isPublic ? `<div class="bottom m-only">${count ? `<a href="#/basket" class="btn btn-brand full" style="justify-content:space-between"><span>Basket · ${count} item${count === 1 ? '' : 's'}</span><span>${gbp(sub)}</span></a>` : `<div class="btn full" style="background:var(--rule);color:var(--muted);font-weight:600">Add something from the freezer</div>`}</div>` : ''}
   ${z ? `<div class="lightbox" role="dialog" aria-label="${esc(z.name)} photo"><button class="close" data-act="unzoom" aria-label="Close photo">${ic('close',22,2.2)}</button>
     <img src="${esc(photoUrl(z.photo_path))}" alt="${esc(z.name)}"><div class="col" style="align-items:center;gap:2px;color:#fff;text-align:center"><strong style="font-size:17px">${esc(z.name)}</strong><span style="font-size:14px;color:#E8E2D6">${[esc(z.pack), gbp(z.price)].filter(Boolean).join(' · ')}</span></div></div>` : ''}`;
   return { html };
@@ -285,7 +304,7 @@ async function sellerView(id){
 /* ---------- Basket & reserve ---------- */
 async function basketView(){
   const b = st.basket;
-  if (!b.sellerId || !basketCount()) return { html: `${topbar('#/', 'Basket')}<main class="main"><div class="card col" style="padding:20px;gap:10px;align-items:flex-start"><strong>Your basket is empty</strong><span class="small muted">Find something in a neighbour's freezer.</span><a href="#/" class="textbtn" style="padding:0">Browse the map</a></div></main>${tabbar('basket')}` };
+  if (!b.sellerId || !basketCount()) return { html: `${topbar('#/', 'Basket')}<main class="main narrow"><div class="card col" style="padding:20px;gap:10px;align-items:flex-start"><strong>Your basket is empty</strong><span class="small muted">Find something in a neighbour's freezer.</span><a href="#/" class="textbtn" style="padding:0">Browse the map</a></div></main>${tabbar('basket')}` };
   const r = await fetchSeller(b.sellerId);
   const s = r.data;
   if (!s) return { html: `${topbar('#/', 'Basket')}<main class="main">${notice('This seller isn’t taking orders right now.', 'warn')}<button class="btn btn-line" data-act="basket-clear">Empty basket</button></main>${tabbar('basket')}` };
@@ -299,32 +318,37 @@ async function basketView(){
   const f = st.checkout = st.checkout || {};
   for (const k of Object.keys(fromProfile)) if (!f[k]) f[k] = fromProfile[k];
   const html = `${topbar('#/seller/' + s.id, 'Basket')}
-  <main class="main">
-    <section class="card col">
+  <main class="main cols">
+   <div class="c">
+    <section class="card col" style="order:1">
       <div class="row" style="padding:14px 14px 10px">${sellerThumb(s, 40)}<div class="col"><strong>${esc(s.name)}</strong><span class="small muted">${[esc(s.person), esc(s.place)].filter(Boolean).join(' · ')}</span></div></div>
       ${lines.map(l => `<div class="row" style="padding:10px 14px;border-top:1px solid var(--rule);gap:10px"><div class="col grow" style="gap:2px"><span style="font-weight:600">${esc(l.name)}</span><span class="small muted">${gbp(l.price)} each</span></div>${stepper(l.id, l.q, l.stock, 'q')}<strong class="num" style="min-width:60px;text-align:right">${gbp(l.q * l.price)}</strong></div>`).join('')}
     </section>
-    <section class="section"><h2>Collection or delivery</h2>
+    <section class="section" style="order:2"><h2>Collection or delivery</h2>
       ${s.collect && s.deliver ? `<div class="grid2"><button class="pill" data-act="mode" data-id="collect" aria-pressed="${mode === 'collect'}">Collect</button><button class="pill" data-act="mode" data-id="deliver" aria-pressed="${mode === 'deliver'}">Deliver${fee || Number(s.delivery_fee) ? ' (+' + gbp(s.delivery_fee) + ')' : ''}</button></div>` : ''}
       ${mode === 'collect' ? `<div class="card col" style="gap:8px;padding:14px">${slots.length ? `<span style="font-size:14px;font-weight:600">Pick a collection time</span><div class="row wrap" style="gap:8px">${slots.map(t => `<button class="pill" style="border-radius:22px;font-size:14px" data-act="slot" data-id="${esc(t)}" aria-pressed="${b.slot === t}">${esc(t)}</button>`).join('')}</div>` : `<strong style="font-size:14px">Collect from the farm gate</strong><span class="small muted">${esc(firstName(s))} will arrange a time with you.</span>`}<span class="small muted">Exact location shared after you reserve.</span></div>`
         : `<div class="card row" style="padding:14px;align-items:flex-start">${ic('van',24,1.8,'#8B6B4A')}<div class="col" style="gap:2px"><strong>Local delivery</strong><span class="small muted">${esc(s.delivery_text) || 'To the address below.'}</span></div></div>`}
     </section>
-    <fieldset><legend>Your details</legend>
+    <fieldset style="order:3"><legend>Your details</legend>
       <label class="field">Full name<input id="co_name" data-co="name" autocomplete="name" value="${esc(f.name)}"></label>
       <div class="grid2"><label class="field">Mobile<input id="co_phone" data-co="phone" type="tel" autocomplete="tel" value="${esc(f.phone)}"></label><label class="field">Email<input id="co_email" data-co="email" type="email" autocomplete="email" value="${esc(f.email)}"></label></div>
       <label class="field">Address${mode === 'deliver' ? '' : ' (optional)'}<input id="co_address" data-co="address" autocomplete="street-address" value="${esc(f.address)}"></label>
       <label class="field">Note for ${esc(firstName(s))} (optional)<textarea id="co_note" data-co="note" rows="2">${esc(f.note)}</textarea></label>
     </fieldset>
-    <section class="col" style="gap:8px">
+   </div>
+   <div class="c side">
+    <section class="col summary" style="gap:8px;order:4"><h2 class="d-only" style="margin-bottom:4px">Summary</h2>
       <div class="row between"><span>Subtotal</span><span class="num">${gbp(subtotal)}</span></div>
       <div class="row between"><span>${mode === 'deliver' ? 'Delivery' : 'Gate collection'}</span><span class="num">${fee ? gbp(fee) : 'Free'}</span></div>
       <div class="row between display" style="font-size:18px;font-weight:800;padding-top:8px;border-top:1px solid var(--line2)"><span>Total</span><span class="num">${gbp(subtotal + fee)}</span></div>
       <p class="small muted">No card needed. Pitchfork passes your reservation to ${esc(s.name)} and you pay them directly.</p>
     </section>
-    ${st.reserveError ? notice(esc(st.reserveError), 'err') : ''}
-    ${uid() ? '' : signInPrompt('Log in or create an account to reserve', '/basket')}
+    ${st.reserveError ? `<div style="order:5">${notice(esc(st.reserveError), 'err')}</div>` : ''}
+    ${uid() ? '' : `<div style="order:6">${signInPrompt('Log in or create an account to reserve', '/basket')}</div>`}
+    <div class="d-only" style="order:7"><button class="btn btn-honey full" data-act="reserve" ${!lines.length || !uid() || st.busy ? 'disabled' : ''}>${ic('check',18,2.4)}${st.busy ? 'Reserving…' : 'Reserve · ' + gbp(subtotal + fee)}</button></div>
+   </div>
   </main>
-  <div class="bottom"><button class="btn btn-honey full" data-act="reserve" ${!lines.length || !uid() || st.busy ? 'disabled' : ''}>${ic('check',18,2.4)}${st.busy ? 'Reserving…' : 'Reserve · ' + gbp(subtotal + fee)}</button></div>`;
+  <div class="bottom m-only"><button class="btn btn-honey full" data-act="reserve" ${!lines.length || !uid() || st.busy ? 'disabled' : ''}>${ic('check',18,2.4)}${st.busy ? 'Reserving…' : 'Reserve · ' + gbp(subtotal + fee)}</button></div>`;
   return { html };
 }
 async function reserve(){
@@ -348,7 +372,7 @@ async function reserve(){
 
 /* ---------- Order page (buyer) ---------- */
 async function orderView(id){
-  if (!uid()) return { html: `${topbar('#/account', 'Order')}<main class="main">${signInPrompt('Log in to see this order', '/order/' + id)}</main>${tabbar('account')}` };
+  if (!uid()) return { html: `${topbar('#/account', 'Order')}<main class="main narrow">${signInPrompt('Log in to see this order', '/order/' + id)}</main>${tabbar('account')}` };
   const r = await data('order:' + id, async () => {
     const { data: o, error } = await sb.from('orders').select('*, order_lines(*), sellers(name, person, place)').eq('id', id).maybeSingle();
     let pay = null;
@@ -356,12 +380,12 @@ async function orderView(id){
     return { data: o && { ...o, pay }, error };
   });
   const o = r.data;
-  if (!o) return { html: `${topbar('#/account', 'Order')}<main class="main">${notice('Order not found.', 'warn')}</main>${tabbar('account')}` };
+  if (!o) return { html: `${topbar('#/account', 'Order')}<main class="main narrow">${notice('Order not found.', 'warn')}</main>${tabbar('account')}` };
   const s = o.sellers || { name: 'the seller', person: '' }, who = firstName(s), fresh = st.justPlaced === o.id;
   const html = `
   ${fresh ? `<header class="hero" style="gap:14px;padding-bottom:22px"><div style="width:72px;height:72px;border-radius:36px;background:var(--honey);color:var(--ink);display:flex;align-items:center;justify-content:center">${ic('check',40,2.4)}</div>
     <h1 style="font-size:30px;font-weight:800;line-height:1.1">Reserved with ${esc(s.name)}</h1><p style="font-size:16px;line-height:1.5">${esc(who)} has your details and will be in touch to arrange payment and ${o.fulfilment === 'deliver' ? 'delivery' : 'collection' + (o.slot ? ', ' + esc(o.slot) : '')}.</p></header>` : topbar('#/account', 'Order ' + esc(o.ref))}
-  <main class="main">
+  <main class="main narrow">
     <section class="card col" style="padding:14px;gap:8px">
       <div class="row between"><strong>${esc(o.ref)}</strong><span class="status ${o.status}">${{ new: 'Reserved', collected: 'Collected', cancelled: 'Cancelled' }[o.status]}</span></div>
       <span class="small muted">${esc(s.name)} · ${fmtDate(o.created_at)} · ${o.fulfilment === 'deliver' ? 'Delivery' : 'Collection' + (o.slot ? ' ' + esc(o.slot) : '')}</span>
@@ -379,7 +403,7 @@ async function orderView(id){
 }
 
 /* ---------- Auth ---------- */
-function authShell(title, body){ return `${topbar('#/', title)}<main class="main">${body}</main>`; }
+function authShell(title, body){ return `${topbar('#/', title)}<main class="main narrow">${body}</main>`; }
 function loginView(q){
   return { html: authShell('Log in', `<form class="col" style="gap:14px" data-form="login">
     ${st.authMsg ? notice(esc(st.authMsg.text), st.authMsg.kind) : ''}
@@ -454,15 +478,18 @@ async function afterSignIn(){
 
 /* ---------- Account ---------- */
 async function accountView(){
-  if (!uid()) return { html: `${topbar('', 'Account')}<main class="main">${signInPrompt('Log in to see your reservations and details', '/account')}<p class="small muted"><a href="#/about">About Pitchfork, terms and privacy</a></p></main>${tabbar('account')}` };
+  if (!uid()) return { html: `${topbar('', 'Account')}<main class="main narrow">${signInPrompt('Log in to see your reservations and details', '/account')}<p class="small muted"><a href="#/about">About Pitchfork, terms and privacy</a></p></main>${tabbar('account')}` };
   const p = st.profile || {};
   const r = await data('myorders', async () => { const { data: rows, error } = await sb.from('orders').select('*, order_lines(*), sellers(name)').eq('buyer_id', uid()).order('created_at', { ascending: false }); return { data: rows || [], error }; });
   const html = `${topbar('', 'Account', `<button class="textbtn" data-act="signout">Log out</button>`)}
-  <main class="main">
+  <main class="main cols even">
+   <div class="c">
     <section class="section"><h2>My reservations</h2>
       ${(r.data || []).length ? r.data.map(o => `<a href="#/order/${o.id}" class="card list-link"><span class="col grow" style="gap:2px"><strong>${esc((o.sellers && o.sellers.name) || 'Seller')}</strong><span class="small muted">${esc(o.ref)} · ${fmtDate(o.created_at)} · ${gbp(o.total)}</span></span><span class="status ${o.status}">${{ new: 'Reserved', collected: 'Collected', cancelled: 'Cancelled' }[o.status]}</span></a>`).join('')
         : `<div class="card" style="padding:16px"><span class="small muted">No reservations yet.</span></div>`}
     </section>
+   </div>
+   <div class="c">
     <form class="col" style="gap:12px" data-form="profile"><h2>My details</h2>
       <p class="small muted">Used to fill in your details when you reserve. Signed in as ${esc(st.session.user.email)}.</p>
       <label class="field">Full name<input id="pr_name" name="full_name" autocomplete="name" value="${esc(p.full_name)}"></label>
@@ -472,13 +499,14 @@ async function accountView(){
       <button class="btn btn-brand" type="submit">Save my details</button>
     </form>
     <p class="small muted"><a href="#/about">About Pitchfork, terms and privacy</a></p>
+   </div>
   </main>${tabbar('account')}`;
   return { html };
 }
 
 /* ---------- Sell: the seller's own pages ---------- */
 async function sellView(parts){
-  if (!uid()) return { html: `${topbar('', 'Sell on Pitchfork')}<main class="main">
+  if (!uid()) return { html: `${topbar('', 'Sell on Pitchfork')}<main class="main narrow">
     <section class="col" style="gap:8px"><h2>Got more than your freezer can hold?</h2><p class="muted" style="line-height:1.5">Sell your surplus meat, veg and fruit to neighbours within ${CFG.radiusMiles} miles of ${esc(CFG.centre.name)}. Buyers reserve online, then pay you and collect from your gate.</p></section>
     <div class="card col" style="padding:18px;gap:10px"><strong>Create a free seller account</strong><div class="row wrap" style="gap:10px"><a class="btn btn-brand" href="#/signup?sell=1&next=${encodeURIComponent('/sell')}">Sign up to sell</a><a class="btn btn-line" href="#/login?next=${encodeURIComponent('/sell')}">Log in</a></div></div>
   </main>${tabbar('sell')}` };
@@ -487,7 +515,7 @@ async function sellView(parts){
   const mine = r.data || [];
   if (mine.length === 1 && !st.createMore) { return editorView(mine[0].id, false); }
   const html = `${topbar('', mine.length ? 'My seller pages' : 'Start selling')}
-  <main class="main">
+  <main class="main narrow">
     ${r.error ? notice('Couldn’t load your pages. Please refresh.', 'err') : ''}
     ${mine.map(s => `<a href="#/sell/${s.id}" class="card list-link">${sellerThumb(s, 52)}<span class="col grow" style="gap:2px"><strong>${esc(s.name) || 'Unnamed page'}</strong><span class="small muted">${esc(s.place) || ''}</span></span><span class="status ${s.status}">${s.status}</span></a>`).join('')}
     <form class="card col" style="padding:16px;gap:12px" data-form="newseller">
@@ -536,27 +564,16 @@ async function editorView(id, admin){
       <div class="col grow" style="gap:2px"><strong>${s.live ? 'Switched live' : 'Hidden'}</strong><span class="small">${s.status !== 'approved' ? 'Shows on the map once approved' : s.live ? 'Buyers can see this page' : 'Buyers can’t see this page'}</span></div>
       <button class="switch" role="switch" aria-checked="${s.live}" aria-label="Page visible to buyers" data-act="ed-live" style="${s.live ? 'background:var(--honey)' : ''}"></button></div>
   </header>
-  <main class="main" style="gap:24px">
-    ${statusText ? notice(statusText, 'warn') : ''}
-    ${admin ? `<section class="card col" style="padding:14px;gap:10px"><h2 style="font-size:17px">Admin</h2>
+  <main class="main cols even" style="gap:24px">
+   <div class="c">
+    ${statusText ? `<div style="order:0">${notice(statusText, 'warn')}</div>` : ''}
+    ${admin ? `<section class="card col" style="padding:14px;gap:10px;order:1"><h2 style="font-size:17px">Admin</h2>
       <div class="row wrap" style="gap:8px">${s.status !== 'approved' ? `<button class="btn btn-sm btn-brand" data-act="ad-status" data-id="approved">Approve</button>` : ''}${s.status !== 'suspended' ? `<button class="btn btn-sm btn-line" data-act="ad-status" data-id="suspended">Suspend</button>` : ''}${s.status === 'suspended' ? `<button class="btn btn-sm btn-line" data-act="ad-status" data-id="pending">Move back to pending</button>` : ''}</div>
       <span class="small muted">Owner: ${E.owner ? esc(E.owner.full_name || '') + ' &lt;' + esc(E.owner.email) + '&gt;' : 'unknown'} · Food registration confirmed: ${s.food_reg_confirmed ? 'yes' : 'no'}</span>
       <div class="row" style="gap:8px;align-items:flex-end"><label class="field grow">Hand this page to (their account email)<input id="ad_owner" type="email" placeholder="seller@example.com"></label><button class="btn btn-sm btn-line" data-act="ad-owner" style="min-height:48px">Transfer</button></div>
     </section>` : ''}
 
-    <section class="section"><div class="row between" style="align-items:baseline"><h2>Orders</h2><span class="small muted">${newOrders} to sort out</span></div>
-      ${E.orders.length ? E.orders.map(o => `<div class="card col" style="padding:14px;gap:8px">
-        <div class="row" style="align-items:flex-start;gap:10px"><div class="col grow" style="gap:2px"><strong>${esc(o.buyer_name)}</strong>
-          <span class="small muted num">${[o.buyer_phone ? `<a href="tel:${esc(o.buyer_phone)}">${esc(o.buyer_phone)}</a>` : '', o.buyer_email ? `<a href="mailto:${esc(o.buyer_email)}">${esc(o.buyer_email)}</a>` : ''].filter(Boolean).join(' · ')}</span>
-          <span class="small muted">${esc(o.ref)} · ${fmtDate(o.created_at)} · ${o.fulfilment === 'deliver' ? 'Delivery' : 'Collect' + (o.slot ? ' ' + esc(o.slot) : '')}</span>
-          ${o.buyer_address ? `<span class="small muted">${esc(o.buyer_address)}</span>` : ''}${o.note ? `<span class="small">“${esc(o.note)}”</span>` : ''}</div>
-          <span class="status ${o.status}">${o.status}</span></div>
-        <span style="font-size:14px">${(o.order_lines || []).map(l => l.qty + ' × ' + esc(l.name)).join(', ')}</span>
-        <div class="row between wrap" style="gap:8px"><strong>${gbp(o.total)}</strong>${o.status === 'new' ? `<div class="row" style="gap:8px"><button class="btn btn-sm btn-line" data-act="ord-cancel" data-id="${o.id}">Cancel</button><button class="btn btn-sm btn-brand" data-act="ord-done" data-id="${o.id}">Mark collected</button></div>` : ''}</div>
-      </div>`).join('') : `<div class="card" style="padding:16px"><span class="small muted">No orders yet. Reservations appear here; cancelling one puts the stock back.</span></div>`}
-    </section>
-
-    <section class="section"><h2>Your page</h2>
+    <section class="section" style="order:3"><h2>Your page</h2>
       <div style="height:150px;border-radius:16px;overflow:hidden;background:#CFE0D6">${cover ? `<img src="${esc(cover)}" alt="Cover photo" style="width:100%;height:100%;object-fit:cover;display:block">` : `<div class="col" style="height:100%;align-items:center;justify-content:center;gap:6px;color:#3B5E38">${ic('camera',32,1.6)}<span style="font-weight:600">No cover photo yet</span></div>`}</div>
       <div class="row wrap" style="gap:10px"><label class="upbtn"><input class="vh" type="file" accept="image/*" data-upload="cover">${ic('camera',18,2)}${cover ? 'Change cover photo' : 'Add cover photo'}</label>${cover ? `<button class="textbtn" data-act="cover-remove">Remove</button>` : ''}</div>
       <label class="field">Farm or smallholding name<input id="ed_name" data-sf="name" value="${esc(s.name)}" placeholder="e.g. Hilltop Dexters"></label>
@@ -564,13 +581,13 @@ async function editorView(id, admin){
       <label class="field">About you and your animals<textarea id="ed_about" data-sf="about" rows="5" placeholder="What you keep, how it's raised, why you have extra to sell">${esc(s.about)}</textarea></label>
     </section>
 
-    <section class="section"><h2>Location</h2>
+    <section class="section" style="order:4"><h2>Location</h2>
       <label class="field">Village or hamlet<input id="ed_place" data-sf="place" value="${esc(s.place)}" placeholder="e.g. Sheepscombe"></label>
       <p class="small muted">Tap the map where buyers should find you${d != null ? ` · ${d.toFixed(1)} miles from ${esc(CFG.centre.name)}` : ''}. The pin is shown publicly, so you may prefer a spot near your gate rather than your house.</p>
       <div id="edmap" class="map small" role="region" aria-label="Map: tap to place your pin"></div>
     </section>
 
-    <section class="section"><div class="row between" style="align-items:baseline"><h2>In the freezer</h2><span class="small muted">${E.items.filter(i => i.visible && i.price != null).length} showing</span></div>
+    <section class="section" style="order:5"><div class="row between" style="align-items:baseline"><h2>In the freezer</h2><span class="small muted">${E.items.filter(i => i.visible && i.price != null).length} showing</span></div>
       ${E.items.map(it => { const open = !!E.itemOpen[it.id], ph = photoUrl(it.photo_path);
         return `<div class="card col" style="padding:12px;gap:10px">
         <div class="row" style="align-items:flex-start">
@@ -589,7 +606,7 @@ async function editorView(id, admin){
       <button class="dashed" data-act="item-add">${ic('plus',18,2.2)}Add something to the freezer</button>
     </section>
 
-    <section class="section"><h2>Coming soon</h2>
+    <section class="section" style="order:6"><h2>Coming soon</h2>
       ${E.soon.map(x => `<div class="card col" style="padding:12px;gap:10px">
         <div class="row" style="gap:10px;align-items:flex-end"><label class="field grow">What<input id="cs_name_${x.id}" data-cs="name" data-id="${x.id}" value="${esc(x.name)}" placeholder="e.g. Beef boxes, next batch"></label>
         <button class="round" style="color:var(--danger)" data-act="soon-delete" data-id="${x.id}" aria-label="Remove ${esc(x.name) || 'this item'}">${ic('trash',20,1.8)}</button></div>
@@ -598,12 +615,26 @@ async function editorView(id, admin){
       <p class="small muted">Buyers can tap “Notify me” on these.</p>
     </section>
 
-    <section class="section"><h2>What you sell</h2>
+    <section class="section" style="order:7"><h2>What you sell</h2>
       <div class="cats">${CATS.slice(1).map(([id, l]) => `<button data-act="ed-cat" data-id="${id}" aria-pressed="${(s.cats || []).includes(id)}">${nat(id, 34)}<span>${l}</span></button>`).join('')}</div>
       <p class="small muted">The first one you pick is your icon on the map${(s.cats || []).length ? ` (now: ${catLabel(s.cats[0])})` : ''}.</p>
     </section>
 
-    <section class="section"><h2>Collection &amp; delivery</h2><div class="card col">
+   </div>
+   <div class="c">
+    <section class="section" style="order:2"><div class="row between" style="align-items:baseline"><h2>Orders</h2><span class="small muted">${newOrders} to sort out</span></div>
+      ${E.orders.length ? E.orders.map(o => `<div class="card col" style="padding:14px;gap:8px">
+        <div class="row" style="align-items:flex-start;gap:10px"><div class="col grow" style="gap:2px"><strong>${esc(o.buyer_name)}</strong>
+          <span class="small muted num">${[o.buyer_phone ? `<a href="tel:${esc(o.buyer_phone)}">${esc(o.buyer_phone)}</a>` : '', o.buyer_email ? `<a href="mailto:${esc(o.buyer_email)}">${esc(o.buyer_email)}</a>` : ''].filter(Boolean).join(' · ')}</span>
+          <span class="small muted">${esc(o.ref)} · ${fmtDate(o.created_at)} · ${o.fulfilment === 'deliver' ? 'Delivery' : 'Collect' + (o.slot ? ' ' + esc(o.slot) : '')}</span>
+          ${o.buyer_address ? `<span class="small muted">${esc(o.buyer_address)}</span>` : ''}${o.note ? `<span class="small">“${esc(o.note)}”</span>` : ''}</div>
+          <span class="status ${o.status}">${o.status}</span></div>
+        <span style="font-size:14px">${(o.order_lines || []).map(l => l.qty + ' × ' + esc(l.name)).join(', ')}</span>
+        <div class="row between wrap" style="gap:8px"><strong>${gbp(o.total)}</strong>${o.status === 'new' ? `<div class="row" style="gap:8px"><button class="btn btn-sm btn-line" data-act="ord-cancel" data-id="${o.id}">Cancel</button><button class="btn btn-sm btn-brand" data-act="ord-done" data-id="${o.id}">Mark collected</button></div>` : ''}</div>
+      </div>`).join('') : `<div class="card" style="padding:16px"><span class="small muted">No orders yet. Reservations appear here; cancelling one puts the stock back.</span></div>`}
+    </section>
+
+    <section class="section" style="order:8"><h2>Collection &amp; delivery</h2><div class="card col">
       <div class="row" style="padding:10px 14px"><strong class="grow">Collection from your gate</strong><button class="switch" role="switch" aria-checked="${s.collect}" aria-label="Collection" data-act="ed-collect"></button></div>
       ${s.collect ? `<div style="padding:0 14px 12px"><label class="field">Collection times, one per line<textarea id="ed_times" data-sf="collect_times" rows="3" placeholder="Sat 10:00–12:00&#10;Sun 14:00–16:00">${esc(s.collect_times)}</textarea></label></div>` : ''}
       <div class="divider"></div>
@@ -612,22 +643,23 @@ async function editorView(id, admin){
         <label class="field">Delivery charge (£)<input id="ed_dfee" data-sf="delivery_fee" inputmode="decimal" value="${Number(s.delivery_fee) ? Number(s.delivery_fee).toFixed(2) : ''}" placeholder="0.00 for free"></label></div>` : ''}
     </div></section>
 
-    <fieldset><legend>Contact details</legend>
+    <fieldset style="order:9"><legend>Contact details</legend>
       <p class="small muted" style="margin-top:-6px">Private: only you and the Pitchfork team see these.</p>
       <div class="grid2"><label class="field">Mobile<input id="pv_phone" data-pv="phone" type="tel" value="${esc(pv.phone)}"></label><label class="field">Email<input id="pv_email" data-pv="email" type="email" value="${esc(pv.email)}"></label></div>
       <label class="field">Address<input id="pv_addr" data-pv="address" value="${esc(pv.address)}"></label>
       <label class="field">Postcode<input id="pv_pc" data-pv="postcode" value="${esc(pv.postcode)}"></label>
     </fieldset>
 
-    <fieldset class="card" style="padding:16px"><legend style="float:left;margin-bottom:0">Bank details for buyers (optional)</legend>
+    <fieldset class="card" style="padding:16px;order:10"><legend style="float:left;margin-bottom:0">Bank details for buyers (optional)</legend>
       <label class="field">Account holder name<input id="pv_bn" data-pv="bank_name" value="${esc(pv.bank_name)}" placeholder="Name on the account"></label>
       <div class="grid2"><label class="field">Sort code<input id="pv_sc" data-pv="sort_code" inputmode="numeric" value="${esc(pv.sort_code)}" placeholder="00-00-00"></label><label class="field">Account number<input id="pv_an" data-pv="account_no" inputmode="numeric" value="${esc(pv.account_no)}" placeholder="8 digits"></label></div>
       <p class="row small muted" style="gap:8px;align-items:flex-start">${ic('lock',18,2,'#8B6B4A')}Only shown to a buyer on their own reservation, if you'd like them to pay by transfer.</p>
     </fieldset>
 
-    <section class="section"><button class="textbtn" style="align-self:flex-start;color:var(--danger)" data-act="seller-delete">${ic('trash',18,1.8)} Delete this seller page</button></section>
+    <section class="section" style="order:11"><button class="textbtn" style="align-self:flex-start;color:var(--danger)" data-act="seller-delete">${ic('trash',18,1.8)} Delete this seller page</button></section>
+   </div>
   </main>
-  <div class="bottom"><a class="btn btn-line" style="flex:1" href="#/seller/${s.id}" data-act="ed-preview">${ic('eye',18,2)}Preview</a><button class="btn btn-brand" style="flex:1" data-act="ed-save" id="savebtn">${saveLabel()}</button></div>`;
+  <div class="bottom ed-bar"><a class="btn btn-line" style="flex:1" href="#/seller/${s.id}" data-act="ed-preview">${ic('eye',18,2)}Preview</a><button class="btn btn-brand" style="flex:1" data-act="ed-save" id="savebtn">${saveLabel()}</button></div>`;
   return { html, after(){
     const m = makeMap(document.getElementById('edmap'), { onClick(e){ s.lat = +e.latlng.lat.toFixed(6); s.lng = +e.latlng.lng.toFixed(6); queueSave('seller', saveSeller, 0); refresh(); } });
     if (s.lat != null) L.marker([s.lat, s.lng], { icon: pinIcon(mainCat(s), true), interactive: false }).addTo(m);
@@ -682,7 +714,7 @@ async function runNow(key, fn){ clearTimeout(saver.timers[key]); saver.fns[key] 
 
 /* ---------- Admin ---------- */
 async function adminView(parts){
-  if (!uid()) return { html: `${topbar('', 'Admin')}<main class="main">${signInPrompt('Log in as an admin', '/admin')}</main>${tabbar('admin')}` };
+  if (!uid()) return { html: `${topbar('', 'Admin')}<main class="main narrow">${signInPrompt('Log in as an admin', '/admin')}</main>${tabbar('admin')}` };
   if (!isAdmin()) {
     await loadProfile();
     if (!isAdmin()) return { html: `${topbar('#/', 'Admin')}<main class="main">${notice('This area is for the Pitchfork team.', 'warn')}
@@ -703,8 +735,8 @@ async function adminView(parts){
     const counts = { all: all.length, pending: all.filter(s => s.status === 'pending').length, approved: all.filter(s => s.status === 'approved').length, suspended: all.filter(s => s.status === 'suspended').length };
     body = `<div class="row wrap" style="gap:6px">${['all', 'pending', 'approved', 'suspended'].map(f => `<button class="pill" style="min-height:40px;font-size:14px;border-radius:20px" data-act="ad-filter" data-id="${f}" aria-pressed="${filter === f}">${f[0].toUpperCase() + f.slice(1)} (${counts[f]})</button>`).join('')}</div>
       ${r.error ? notice(errMsg(r.error), 'err') : ''}
-      ${shown.map(s => `<div class="card col" style="padding:12px;gap:10px"><div class="row">${sellerThumb(s, 52)}<div class="col grow" style="gap:2px"><strong>${esc(s.name) || 'Unnamed page'}</strong><span class="small muted">${esc(s.place) || 'No village'} · ${(s.items || []).filter(i => i.visible && i.price != null).length} items · ${s.live ? 'live' : 'hidden'}</span><span class="small muted">Created ${fmtDate(s.created_at)}</span></div><span class="status ${s.status}">${s.status}</span></div>
-        <div class="row wrap" style="gap:8px">${s.status !== 'approved' ? `<button class="btn btn-sm btn-brand" data-act="ad-quick" data-id="${s.id}" data-status="approved">Approve</button>` : ''}${s.status === 'approved' ? `<button class="btn btn-sm btn-line" data-act="ad-quick" data-id="${s.id}" data-status="suspended">Suspend</button>` : ''}<a class="btn btn-sm btn-line" href="#/admin/seller/${s.id}">Edit</a><a class="btn btn-sm btn-line" href="#/seller/${s.id}">View</a></div></div>`).join('') || `<div class="card" style="padding:16px"><span class="small muted">No sellers here.</span></div>`}
+      <div class="card-grid">${shown.map(s => `<div class="card col" style="padding:12px;gap:10px"><div class="row">${sellerThumb(s, 52)}<div class="col grow" style="gap:2px"><strong>${esc(s.name) || 'Unnamed page'}</strong><span class="small muted">${esc(s.place) || 'No village'} · ${(s.items || []).filter(i => i.visible && i.price != null).length} items · ${s.live ? 'live' : 'hidden'}</span><span class="small muted">Created ${fmtDate(s.created_at)}</span></div><span class="status ${s.status}">${s.status}</span></div>
+        <div class="row wrap" style="gap:8px">${s.status !== 'approved' ? `<button class="btn btn-sm btn-brand" data-act="ad-quick" data-id="${s.id}" data-status="approved">Approve</button>` : ''}${s.status === 'approved' ? `<button class="btn btn-sm btn-line" data-act="ad-quick" data-id="${s.id}" data-status="suspended">Suspend</button>` : ''}<a class="btn btn-sm btn-line" href="#/admin/seller/${s.id}">Edit</a><a class="btn btn-sm btn-line" href="#/seller/${s.id}">View</a></div></div>`).join('') || `<div class="card" style="padding:16px"><span class="small muted">No sellers here.</span></div>`}</div>
       <button class="dashed" data-act="ad-new">${ic('plus',18,2.2)}Create a seller page for someone</button>
       <p class="small muted">Pages you create are owned by you until you hand them to the seller’s account with “Transfer”.</p>`;
   } else if (tab === 'orders') {
@@ -744,7 +776,7 @@ function downloadCsv(rows){
 
 /* ---------- About / terms ---------- */
 function aboutView(){
-  return { html: `${topbar('#/', 'About Pitchfork')}<main class="main" style="line-height:1.55">
+  return { html: `${topbar('#/', 'About Pitchfork')}<main class="main narrow" style="line-height:1.55">
     <section class="section"><h2>What Pitchfork is</h2><p>Pitchfork helps smallholders and hobby farmers within ${CFG.radiusMiles} miles of ${esc(CFG.centre.name)} sell their surplus to neighbours. Buyers reserve online; sellers get in touch to arrange payment and collection or delivery.</p>
     <p>Pitchfork introduces buyers and sellers. Each sale is between the buyer and the seller. Pitchfork doesn’t take payments and isn’t a party to the sale.</p></section>
     <section class="section"><h2>Terms of use</h2><p class="muted">[Your terms of use go here: who can sell, sellers’ responsibility for food safety, labelling and registration, cancellations, and how Pitchfork can remove pages.]</p></section>
@@ -786,7 +818,7 @@ async function render(keepScroll){
   try { view = await route(); } catch (e) { console.error(e); view = { html: `<main class="main">${notice('Something went wrong loading this page. Please refresh.', 'err')}</main>` }; }
   if (my !== seq) return;
   maps.forEach(m => { try { m.remove(); } catch (e) {} }); maps = [];
-  app.innerHTML = view.html + (st.toast ? `<div class="toast" role="status">${esc(st.toast)}</div>` : '');
+  app.innerHTML = sitebar() + view.html + (st.toast ? `<div class="toast" role="status">${esc(st.toast)}</div>` : '');
   if (view.after) view.after();
   window.scrollTo(0, keepScroll ? y : 0);
 }
