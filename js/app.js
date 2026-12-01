@@ -67,10 +67,17 @@ const st = {
   basket: loadBasket(),
   ed: null            // the seller page being edited
 };
+/* Basket: { sellers: { <sellerId>: { qty: { <itemId>: n }, mode: 'collect'|'deliver', slot } } } */
 function loadBasket(){
-  try { const b = JSON.parse(localStorage.getItem('pf-basket') || 'null'); if (b && typeof b === 'object') return { sellerId: null, qty: {}, mode: 'collect', slot: '', ...b }; } catch (e) {}
-  return { sellerId: null, qty: {}, mode: 'collect', slot: '' };
+  try {
+    const b = JSON.parse(localStorage.getItem('pf-basket') || 'null');
+    if (b && b.sellers && typeof b.sellers === 'object') return { sellers: b.sellers };
+    if (b && b.sellerId && b.qty) return { sellers: { [b.sellerId]: { qty: b.qty, mode: b.mode || 'collect', slot: b.slot || '' } } };
+  } catch (e) {}
+  return { sellers: {} };
 }
+const sellerCount = (sb_) => Object.values((sb_ && sb_.qty) || {}).reduce((a, b) => a + (b || 0), 0);
+function tidyBasket(){ for (const k of Object.keys(st.basket.sellers)) if (!sellerCount(st.basket.sellers[k])) delete st.basket.sellers[k]; }
 function saveBasket(){ try { localStorage.setItem('pf-basket', JSON.stringify(st.basket)); } catch (e) {} }
 const uid = () => st.session && st.session.user && st.session.user.id;
 const isAdmin = () => st.profile && st.profile.role === 'admin';
@@ -101,7 +108,7 @@ const topbar = (back, title, extra='') => `<header class="topbar">${back ? `<a h
 /* Desktop top navigation (hidden on phones, where the bottom tab bar is used) */
 function sitebar(){
   const p = parseHash().parts[0] || '';
-  const active = { '': 'home', seller: 'home', about: 'home', basket: 'basket', sell: 'sell', account: 'account', order: 'account', login: 'account', signup: 'account', admin: 'admin' }[p] || '';
+  const active = { '': 'home', seller: 'home', about: 'home', basket: 'basket', reserved: 'basket', sell: 'sell', account: 'account', order: 'account', login: 'account', signup: 'account', admin: 'admin' }[p] || '';
   const n = basketCount();
   const links = [['#/', 'Explore', 'home'], ['#/basket', 'Basket', 'basket'], ['#/sell', 'Sell', 'sell'], ['#/account', uid() ? 'Account' : 'Log in', 'account']];
   if (isAdmin()) links.push(['#/admin', 'Admin', 'admin']);
@@ -110,7 +117,7 @@ function sitebar(){
 }
 /* Wordmark: "Pitchfork" plus a spiked pitchfork on its side as the final E */
 const wordmark = () => `<span aria-label="Pitchforke" role="img" class="wordmark"><span aria-hidden="true">Pitchfork</span><svg class="fork-e" viewBox="0 1.5 40 47" aria-hidden="true"><path d="M12 5V45 M12 25H2.5" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path d="M11 1.5L38 5L11 8.5Z M11 21.5L35 25L11 28.5Z M11 41.5L38 45L11 48.5Z" fill="currentColor"/></svg></span>`;
-function basketCount(){ return Object.values(st.basket.qty).reduce((a, b) => a + (b || 0), 0); }
+function basketCount(){ return Object.values(st.basket.sellers).reduce((a, x) => a + sellerCount(x), 0); }
 function tabbar(active){
   const n = basketCount();
   const tabs = [['#/', 'compass', 'Explore', 'home'], ['#/basket', 'basket', 'Basket', 'basket'], ['#/sell', 'gate', 'Sell', 'sell'], ['#/account', 'user', 'Account', 'account']];
@@ -258,11 +265,11 @@ async function sellerView(id){
     const n = await data('notify:' + uid(), async () => { const { data: rows, error } = await sb.from('notify_requests').select('coming_soon_id').eq('user_id', uid()); return { data: rows || [], error }; });
     notifySet = new Set((n.data || []).map(x => x.coming_soon_id));
   }
-  const mine = st.basket.sellerId === s.id;
+  const sbk = st.basket.sellers[s.id] || { qty: {} };
   const items = forSale(s), d = miles(s), cover = photoUrl(s.cover_path);
   const chips = [s.collect && 'Gate collection', s.deliver && 'Local delivery', 'Pay the seller direct'].filter(Boolean);
-  const count = mine ? basketCount() : 0;
-  const sub = mine ? items.reduce((a, i) => a + (st.basket.qty[i.id] || 0) * Number(i.price), 0) : 0;
+  const count = sellerCount(sbk), total = basketCount(), others = Object.keys(st.basket.sellers).filter(k => k !== s.id).length;
+  const sub = items.reduce((a, i) => a + (sbk.qty[i.id] || 0) * Number(i.price), 0);
   const z = st.zoom && items.find(i => i.id === st.zoom);
   const html = `
   <div class="cover">${cover ? `<img src="${esc(cover)}" alt="">` : `<svg width="100%" height="220" viewBox="0 0 390 220" preserveAspectRatio="xMidYMax slice" aria-hidden="true" style="position:absolute;inset:0"><rect width="390" height="220" fill="#CFE0D6"/><circle cx="318" cy="56" r="22" fill="#D8B572"/><path d="M0 128c60-30 120-36 190-16s130 4 200-26v134H0z" fill="#A9C493"/><path d="M0 158c80-28 150-20 220 0s120 10 170-6v68H0z" fill="#7FA66B"/><path d="M0 192c90-16 190-12 290 4 40 6 70 4 100-2v26H0z" fill="#4F7B4A"/></svg>`}
@@ -287,17 +294,17 @@ async function sellerView(id){
    </div>
    <div class="c side">
     <section class="section" style="order:3"><h2>In the freezer now</h2>
-      ${items.length ? items.map(i => { const q = mine ? (st.basket.qty[i.id] || 0) : 0, ph = photoUrl(i.photo_path);
+      ${items.length ? items.map(i => { const q = sbk.qty[i.id] || 0, ph = photoUrl(i.photo_path);
         return `<div class="card row" style="padding:12px">
           ${ph ? `<button class="thumb" data-act="zoom" data-id="${i.id}" aria-label="View photo of ${esc(i.name)}"><img src="${esc(ph)}" alt="" loading="lazy"></button>` : `<span class="thumb" aria-hidden="true">${nat(mainCat(s), 34)}</span>`}
           <div class="col grow" style="gap:2px"><strong>${esc(i.name)}</strong>${i.pack ? `<span class="small muted">${esc(i.pack)}</span>` : ''}
             <span style="font-size:14px"><strong>${gbp(i.price)}</strong> <span style="font-size:12px;color:#8A4B10;font-weight:600">${i.stock <= 0 ? 'Sold out' : i.stock <= 3 ? 'Only ' + i.stock + ' left' : i.stock + ' in stock'}</span></span></div>
           ${isPublic ? stepper(i.id, q, i.stock, 'q') : ''}</div>`; }).join('') : `<div class="card" style="padding:16px"><span class="small muted">Nothing in the freezer right now.</span></div>`}
     </section>
-    ${isPublic ? `<div class="d-only">${count ? `<a href="#/basket" class="btn btn-brand full" style="justify-content:space-between"><span>Basket · ${count} item${count === 1 ? '' : 's'}</span><span>${gbp(sub)}</span></a>` : `<div class="btn full" style="background:var(--rule);color:var(--muted);font-weight:600">Add something from the freezer</div>`}</div>` : ''}
+    ${isPublic ? `<div class="d-only">${count ? `<a href="#/basket" class="btn btn-brand full" style="justify-content:space-between"><span>Basket · ${total} item${total === 1 ? '' : 's'}</span><span>${others ? (others + 1) + ' producers' : gbp(sub)}</span></a>` : total ? `<a href="#/basket" class="btn btn-line full">Go to basket · ${total} item${total === 1 ? '' : 's'}</a>` : `<div class="btn full" style="background:var(--rule);color:var(--muted);font-weight:600">Add something from the freezer</div>`}</div>` : ''}
    </div>
   </main>
-  ${isPublic ? `<div class="bottom m-only">${count ? `<a href="#/basket" class="btn btn-brand full" style="justify-content:space-between"><span>Basket · ${count} item${count === 1 ? '' : 's'}</span><span>${gbp(sub)}</span></a>` : `<div class="btn full" style="background:var(--rule);color:var(--muted);font-weight:600">Add something from the freezer</div>`}</div>` : ''}
+  ${isPublic ? `<div class="bottom m-only">${count ? `<a href="#/basket" class="btn btn-brand full" style="justify-content:space-between"><span>Basket · ${total} item${total === 1 ? '' : 's'}</span><span>${others ? (others + 1) + ' producers' : gbp(sub)}</span></a>` : total ? `<a href="#/basket" class="btn btn-line full">Go to basket · ${total} item${total === 1 ? '' : 's'}</a>` : `<div class="btn full" style="background:var(--rule);color:var(--muted);font-weight:600">Add something from the freezer</div>`}</div>` : ''}
   ${z ? `<div class="lightbox" role="dialog" aria-label="${esc(z.name)} photo"><button class="close" data-act="unzoom" aria-label="Close photo">${ic('close',22,2.2)}</button>
     <img src="${esc(photoUrl(z.photo_path))}" alt="${esc(z.name)}"><div class="col" style="align-items:center;gap:2px;color:#fff;text-align:center"><strong style="font-size:17px">${esc(z.name)}</strong><span style="font-size:14px;color:#E8E2D6">${[esc(z.pack), gbp(z.price)].filter(Boolean).join(' · ')}</span></div></div>` : ''}`;
   return { html };
@@ -305,103 +312,143 @@ async function sellerView(id){
 
 /* ---------- Basket & reserve ---------- */
 async function basketView(){
-  const b = st.basket;
-  if (!b.sellerId || !basketCount()) return { html: `${topbar('#/', 'Basket')}<main class="main narrow"><div class="card col" style="padding:20px;gap:10px;align-items:flex-start"><strong>Your basket is empty</strong><span class="small muted">Find something in a neighbour's freezer.</span><a href="#/" class="textbtn" style="padding:0">Browse the map</a></div></main>${tabbar('basket')}` };
-  const r = await fetchSeller(b.sellerId);
-  const s = r.data;
-  if (!s) return { html: `${topbar('#/', 'Basket')}<main class="main">${notice('This seller isn’t taking orders right now.', 'warn')}<button class="btn btn-line" data-act="basket-clear">Empty basket</button></main>${tabbar('basket')}` };
-  const lines = forSale(s).filter(i => (b.qty[i.id] || 0) > 0).map(i => ({ ...i, q: Math.min(b.qty[i.id], i.stock) }));
-  const mode = (b.mode === 'deliver' && s.deliver) || !s.collect ? 'deliver' : 'collect';
-  const fee = mode === 'deliver' ? Number(s.delivery_fee) || 0 : 0;
-  const subtotal = lines.reduce((a, l) => a + l.q * Number(l.price), 0);
-  const slots = slotsOf(s);
+  const ids = Object.keys(st.basket.sellers);
+  if (!basketCount()) return { html: `${topbar('#/', 'Basket')}<main class="main narrow"><div class="card col" style="padding:20px;gap:10px;align-items:flex-start"><strong>Your basket is empty</strong><span class="small muted">Find something in a neighbour's freezer.</span><a href="#/" class="textbtn" style="padding:0">Browse the map</a></div></main>${tabbar('basket')}` };
+  const groups = await basketGroups(ids);
+  const ok = groups.filter(g => g.s && g.lines.length), gone = groups.filter(g => !g.s || !g.lines.length);
+  const grand = ok.reduce((a, g) => a + g.total, 0), n = ok.length;
   const p = st.profile || {};
   const fromProfile = { name: p.full_name || '', phone: p.phone || '', email: p.email || (st.session && st.session.user.email) || '', address: [p.address, p.town, p.postcode].filter(Boolean).join(', '), note: '' };
   const f = st.checkout = st.checkout || {};
   for (const k of Object.keys(fromProfile)) if (!f[k]) f[k] = fromProfile[k];
-  const html = `${topbar('#/seller/' + s.id, 'Basket')}
+  const anyDeliver = ok.some(g => g.mode === 'deliver');
+  const btn = `<button class="btn btn-honey full" data-act="reserve" ${!n || !uid() || st.busy ? 'disabled' : ''}>${ic('check',18,2.4)}${st.busy ? 'Reserving…' : (n > 1 ? 'Reserve all · ' : 'Reserve · ') + gbp(grand)}</button>`;
+  const html = `${topbar('#/', 'Basket')}
   <main class="main cols">
    <div class="c">
-    <section class="card col" style="order:1">
-      <div class="row" style="padding:14px 14px 10px">${sellerThumb(s, 40)}<div class="col"><strong>${esc(s.name)}</strong><span class="small muted">${[esc(s.person), esc(s.place)].filter(Boolean).join(' · ')}</span></div></div>
-      ${lines.map(l => `<div class="row" style="padding:10px 14px;border-top:1px solid var(--rule);gap:10px"><div class="col grow" style="gap:2px"><span style="font-weight:600">${esc(l.name)}</span><span class="small muted">${gbp(l.price)} each</span></div>${stepper(l.id, l.q, l.stock, 'q')}<strong class="num" style="min-width:60px;text-align:right">${gbp(l.q * l.price)}</strong></div>`).join('')}
-    </section>
-    <section class="section" style="order:2"><h2>Collection or delivery</h2>
-      ${s.collect && s.deliver ? `<div class="grid2"><button class="pill" data-act="mode" data-id="collect" aria-pressed="${mode === 'collect'}">Collect</button><button class="pill" data-act="mode" data-id="deliver" aria-pressed="${mode === 'deliver'}">Deliver${fee || Number(s.delivery_fee) ? ' (+' + gbp(s.delivery_fee) + ')' : ''}</button></div>` : ''}
-      ${mode === 'collect' ? `<div class="card col" style="gap:8px;padding:14px">${slots.length ? `<span style="font-size:14px;font-weight:600">Pick a collection time</span><div class="row wrap" style="gap:8px">${slots.map(t => `<button class="pill" style="border-radius:22px;font-size:14px" data-act="slot" data-id="${esc(t)}" aria-pressed="${b.slot === t}">${esc(t)}</button>`).join('')}</div>` : `<strong style="font-size:14px">Collect from the farm gate</strong><span class="small muted">${esc(firstName(s))} will arrange a time with you.</span>`}<span class="small muted">Exact location shared after you reserve.</span></div>`
-        : `<div class="card row" style="padding:14px;align-items:flex-start">${ic('van',24,1.8,'#8B6B4A')}<div class="col" style="gap:2px"><strong>Local delivery</strong><span class="small muted">${esc(s.delivery_text) || 'To the address below.'}</span></div></div>`}
-    </section>
-    <fieldset style="order:3"><legend>Your details</legend>
+    ${n > 1 ? `<div class="notice" style="order:0"><strong>You’re buying from ${n} producers.</strong> Each one gets their own reservation and you pay each of them separately.</div>` : ''}
+    ${gone.map(g => `<div class="card row" style="padding:14px;order:0"><span class="small grow">${g.s ? esc(g.s.name) + ' has nothing left that’s in your basket.' : 'One producer in your basket isn’t taking orders right now.'}</span><button class="btn btn-sm btn-line" data-act="basket-remove" data-sid="${g.id}">Remove</button></div>`).join('')}
+    ${ok.map((g, ix) => groupCard(g, ix, n)).join('')}
+    <fieldset style="order:50"><legend>Your details</legend>
       <label class="field">Full name<input id="co_name" data-co="name" autocomplete="name" value="${esc(f.name)}"></label>
       <div class="grid2"><label class="field">Mobile<input id="co_phone" data-co="phone" type="tel" autocomplete="tel" value="${esc(f.phone)}"></label><label class="field">Email<input id="co_email" data-co="email" type="email" autocomplete="email" value="${esc(f.email)}"></label></div>
-      <label class="field">Address${mode === 'deliver' ? '' : ' (optional)'}<input id="co_address" data-co="address" autocomplete="street-address" value="${esc(f.address)}"></label>
-      <label class="field">Note for ${esc(firstName(s))} (optional)<textarea id="co_note" data-co="note" rows="2">${esc(f.note)}</textarea></label>
+      <label class="field">Address${anyDeliver ? '' : ' (optional)'}<input id="co_address" data-co="address" autocomplete="street-address" value="${esc(f.address)}"></label>
+      <label class="field">Note for ${n > 1 ? 'the producers' : esc(firstName(ok[0] && ok[0].s))} (optional)<textarea id="co_note" data-co="note" rows="2">${esc(f.note)}</textarea></label>
     </fieldset>
    </div>
    <div class="c side">
-    <section class="col summary" style="gap:8px;order:4"><h2 class="d-only" style="margin-bottom:4px">Summary</h2>
-      <div class="row between"><span>Subtotal</span><span class="num">${gbp(subtotal)}</span></div>
-      <div class="row between"><span>${mode === 'deliver' ? 'Delivery' : 'Gate collection'}</span><span class="num">${fee ? gbp(fee) : 'Free'}</span></div>
-      <div class="row between display" style="font-size:18px;font-weight:800;padding-top:8px;border-top:1px solid var(--line2)"><span>Total</span><span class="num">${gbp(subtotal + fee)}</span></div>
-      <p class="small muted">No card needed. Pitchforke passes your reservation to ${esc(s.name)} and you pay them directly.</p>
+    <section class="col summary" style="gap:8px;order:60"><h2 style="margin-bottom:2px">${n > 1 ? `${n} payments to make` : 'Summary'}</h2>
+      ${n > 1 ? `<p class="small muted">You pay each producer directly, so there’s one payment per producer.</p>` : ''}
+      ${ok.map((g, ix) => `<div class="row between" style="align-items:baseline"><span>${n > 1 ? `<span class="small muted">${ix + 1}.</span> ` : ''}${esc(g.s.name)}${g.fee ? `<span class="small muted"> incl. delivery</span>` : ''}</span><span class="num">${gbp(g.total)}</span></div>`).join('')}
+      <div class="row between display" style="font-size:18px;font-weight:800;padding-top:8px;border-top:1px solid var(--line2)"><span>Total</span><span class="num">${gbp(grand)}</span></div>
+      <p class="small muted">No card needed. Pitchforke passes each reservation to that producer and you pay them directly.</p>
     </section>
-    ${st.reserveError ? `<div style="order:5">${notice(esc(st.reserveError), 'err')}</div>` : ''}
-    ${uid() ? '' : `<div style="order:6">${signInPrompt('Log in or create an account to reserve', '/basket')}</div>`}
-    <div class="d-only" style="order:7"><button class="btn btn-honey full" data-act="reserve" ${!lines.length || !uid() || st.busy ? 'disabled' : ''}>${ic('check',18,2.4)}${st.busy ? 'Reserving…' : 'Reserve · ' + gbp(subtotal + fee)}</button></div>
+    ${st.reserveError ? `<div style="order:61">${notice(esc(st.reserveError), 'err')}</div>` : ''}
+    ${uid() ? '' : `<div style="order:62">${signInPrompt('Log in or create an account to reserve', '/basket')}</div>`}
+    <div class="d-only" style="order:63">${btn}</div>
    </div>
   </main>
-  <div class="bottom m-only"><button class="btn btn-honey full" data-act="reserve" ${!lines.length || !uid() || st.busy ? 'disabled' : ''}>${ic('check',18,2.4)}${st.busy ? 'Reserving…' : 'Reserve · ' + gbp(subtotal + fee)}</button></div>`;
+  <div class="bottom m-only">${btn}</div>`;
   return { html };
 }
+async function basketGroups(ids){
+  return Promise.all(ids.map(async id => {
+    const r = await fetchSeller(id), s = r.data, e = st.basket.sellers[id];
+    const live = s && s.status === 'approved' && s.live;
+    if (!live) return { id, s: null, lines: [] };
+    const lines = forSale(s).filter(i => (e.qty[i.id] || 0) > 0 && i.stock > 0).map(i => ({ ...i, q: Math.min(e.qty[i.id], i.stock) }));
+    const mode = (e.mode === 'deliver' && s.deliver) || !s.collect ? 'deliver' : 'collect';
+    const fee = mode === 'deliver' ? Number(s.delivery_fee) || 0 : 0;
+    const subtotal = lines.reduce((a, l) => a + l.q * Number(l.price), 0);
+    return { id, s, e, lines, mode, fee, subtotal, total: subtotal + fee, slots: slotsOf(s) };
+  }));
+}
+function groupCard(g, ix, n){
+  const { s, e, mode } = g, sid = esc(s.id);
+  return `<section class="card col" style="order:${ix + 1}">
+      <div class="row" style="padding:14px 14px 10px">${sellerThumb(s, 40)}<div class="col grow"><strong>${n > 1 ? `<span class="muted">${ix + 1}.</span> ` : ''}${esc(s.name)}</strong><span class="small muted">${[esc(s.person), esc(s.place)].filter(Boolean).join(' · ')}</span></div><a class="textbtn" href="#/seller/${sid}">Add more</a></div>
+      ${g.lines.map(l => `<div class="row" style="padding:10px 14px;border-top:1px solid var(--rule);gap:10px"><div class="col grow" style="gap:2px"><span style="font-weight:600">${esc(l.name)}</span><span class="small muted">${gbp(l.price)} each</span></div>${stepper(l.id, l.q, l.stock, 'q')}<strong class="num" style="min-width:60px;text-align:right">${gbp(l.q * l.price)}</strong></div>`).join('')}
+      <div class="col" style="padding:12px 14px 14px;gap:10px;border-top:1px solid var(--rule)">
+        ${s.collect && s.deliver ? `<div class="grid2"><button class="pill" data-act="mode" data-sid="${sid}" data-id="collect" aria-pressed="${mode === 'collect'}">Collect</button><button class="pill" data-act="mode" data-sid="${sid}" data-id="deliver" aria-pressed="${mode === 'deliver'}">Deliver${Number(s.delivery_fee) ? ' (+' + gbp(s.delivery_fee) + ')' : ''}</button></div>` : ''}
+        ${mode === 'collect' ? (g.slots.length ? `<span style="font-size:14px;font-weight:600">Pick a collection time</span><div class="row wrap" style="gap:8px">${g.slots.map(t => `<button class="pill" style="border-radius:22px;font-size:14px" data-act="slot" data-sid="${sid}" data-id="${esc(t)}" aria-pressed="${e.slot === t}">${esc(t)}</button>`).join('')}</div>` : `<span class="small"><strong>Collect from the farm gate.</strong> ${esc(firstName(s))} will arrange a time with you.</span>`) + `<span class="small muted">Exact location shared after you reserve.</span>`
+          : `<div class="row" style="align-items:flex-start;gap:10px">${ic('van',22,1.8,'#8B6B4A')}<span class="small"><strong>Local delivery</strong> · ${esc(s.delivery_text) || 'To the address below.'}</span></div>`}
+        <div class="row between" style="font-weight:700"><span>${n > 1 ? 'Payment to ' + esc(firstName(s)) : 'To pay'}</span><span class="num">${gbp(g.total)}</span></div>
+      </div>
+    </section>`;
+}
+
 async function reserve(){
-  const b = st.basket, f = st.checkout || {};
-  const r = await fetchSeller(b.sellerId); const s = r.data; if (!s) return;
-  const mode = (b.mode === 'deliver' && s.deliver) || !s.collect ? 'deliver' : 'collect';
-  const lines = forSale(s).filter(i => (b.qty[i.id] || 0) > 0).map(i => ({ item_id: i.id, qty: b.qty[i.id] }));
-  if (!f.name || !(f.phone || f.email)) { st.reserveError = 'Add your name and a mobile number or email so the seller can reach you.'; return refresh(); }
-  if (mode === 'deliver' && !f.address) { st.reserveError = 'Add your address for delivery.'; return refresh(); }
-  if (mode === 'collect' && slotsOf(s).length && !b.slot) { st.reserveError = 'Pick a collection time.'; return refresh(); }
+  const f = st.checkout || {};
+  const groups = (await basketGroups(Object.keys(st.basket.sellers))).filter(g => g.s && g.lines.length);
+  if (!groups.length) return;
+  if (!f.name || !(f.phone || f.email)) { st.reserveError = 'Add your name and a mobile number or email so the producers can reach you.'; return refresh(); }
+  if (groups.some(g => g.mode === 'deliver') && !f.address) { st.reserveError = 'Add your address for delivery.'; return refresh(); }
+  const noSlot = groups.find(g => g.mode === 'collect' && g.slots.length && !g.e.slot);
+  if (noSlot) { st.reserveError = 'Pick a collection time for ' + noSlot.s.name + '.'; return refresh(); }
   st.busy = true; st.reserveError = ''; refresh();
-  const { data: order, error } = await sb.rpc('place_order', { p_seller_id: s.id, p_lines: lines, p_fulfilment: mode, p_slot: mode === 'collect' ? (b.slot || '') : '',
-    p_name: f.name, p_phone: f.phone || '', p_email: f.email || '', p_address: f.address || '', p_note: f.note || '' });
-  st.busy = false;
-  if (error) { st.reserveError = errMsg(error); invalidate('seller:' + s.id, 'public'); return refresh(); }
-  st.basket = { sellerId: null, qty: {}, mode: 'collect', slot: '' }; saveBasket(); st.checkout = null;
-  invalidate('seller:' + s.id, 'public', 'myorders', 'order:');
-  st.justPlaced = order.id;
-  go('#/order/' + order.id);
+  const placed = [], failed = [];
+  for (const g of groups) {
+    const { data: order, error } = await sb.rpc('place_order', { p_seller_id: g.s.id, p_lines: g.lines.map(l => ({ item_id: l.id, qty: l.q })), p_fulfilment: g.mode, p_slot: g.mode === 'collect' ? (g.e.slot || '') : '',
+      p_name: f.name, p_phone: f.phone || '', p_email: f.email || '', p_address: f.address || '', p_note: f.note || '' });
+    invalidate('seller:' + g.s.id);
+    if (error || !order) failed.push({ name: g.s.name, msg: errMsg(error) });
+    else { placed.push(order.id); delete st.basket.sellers[g.s.id]; }
+  }
+  st.busy = false; saveBasket();
+  invalidate('public', 'myorders', 'order:');
+  if (!placed.length) { st.reserveError = failed.map(x => x.name + ': ' + x.msg).join(' '); return refresh(); }
+  if (!failed.length) st.checkout = null;
+  st.lastReserved = { ids: placed, failed };
+  go('#/reserved');
+}
+
+/* ---------- Confirmation after reserving (one card per producer) ---------- */
+const fetchOrder = (id) => data('order:' + id, async () => {
+  const { data: o, error } = await sb.from('orders').select('*, order_lines(*), sellers(name, person, place)').eq('id', id).maybeSingle();
+  let pay = null;
+  if (o) { const p = await sb.rpc('payment_details', { p_order_id: id }); pay = (p.data && p.data[0]) || null; }
+  return { data: o && { ...o, pay }, error };
+});
+function orderCard(o, label){
+  const s = o.sellers || { name: 'the seller', person: '' }, who = firstName(s);
+  return `<section class="card col" style="padding:16px;gap:10px">
+      ${label ? `<span class="small" style="font-weight:700;color:var(--brand);letter-spacing:.02em">${label}</span>` : ''}
+      <div class="row between" style="align-items:flex-start"><div class="col" style="gap:2px"><h2 style="font-size:19px">${esc(s.name)}</h2><span class="small muted">${esc(o.ref)} · ${fmtDate(o.created_at)} · ${o.fulfilment === 'deliver' ? 'Delivery' : 'Collection' + (o.slot ? ' ' + esc(o.slot) : '')}</span></div><span class="status ${o.status}">${{ new: 'Reserved', collected: 'Collected', cancelled: 'Cancelled' }[o.status]}</span></div>
+      <div class="divider"></div>
+      ${(o.order_lines || []).map(l => `<div class="row between"><span>${l.qty} × ${esc(l.name)}</span><span class="num">${gbp(l.qty * l.price)}</span></div>`).join('')}
+      ${Number(o.delivery_fee) ? `<div class="row between"><span>Delivery</span><span class="num">${gbp(o.delivery_fee)}</span></div>` : ''}
+      <div class="row between" style="font-weight:700;padding-top:6px;border-top:1px solid var(--rule)"><span>To pay ${esc(who)}</span><span class="num">${gbp(o.total)}</span></div>
+      ${o.pay && o.status === 'new' ? `<div class="col" style="gap:8px;padding:12px;border-radius:12px;background:var(--ground)"><div class="row" style="gap:8px">${ic('bank',20,1.8,'#8B6B4A')}<strong>Paying by bank transfer?</strong></div>
+        <div class="num" style="display:grid;grid-template-columns:auto 1fr;gap:4px 16px;font-size:14px"><span class="muted">Account name</span><strong>${esc(o.pay.bank_name)}</strong><span class="muted">Sort code</span><strong>${esc(o.pay.sort_code)}</strong><span class="muted">Account no.</span><strong>${esc(o.pay.account_no)}</strong><span class="muted">Reference</span><strong>${esc(o.ref)}</strong><span class="muted">Amount</span><strong>${gbp(o.total)}</strong></div>
+        <span class="small muted">Use these if ${esc(who)} asks you to pay by transfer.</span></div>`
+        : o.status === 'new' ? `<span class="small muted">${esc(who)} will be in touch about how to pay.</span>` : ''}
+    </section>`;
+}
+async function reservedView(){
+  const L = st.lastReserved;
+  if (!L || !uid()) return { html: `${topbar('#/account', 'Reservations')}<main class="main narrow"><div class="card col" style="padding:18px;gap:8px"><strong>Your reservations are in your account</strong><a href="#/account" class="textbtn" style="padding:0;align-self:flex-start">Go to my reservations</a></div></main>${tabbar('account')}` };
+  const orders = (await Promise.all(L.ids.map(fetchOrder))).map(r => r.data).filter(Boolean);
+  const n = orders.length, grand = orders.reduce((a, o) => a + Number(o.total), 0);
+  const one = n === 1 && orders[0].sellers;
+  const html = `<header class="hero" style="gap:14px;padding-bottom:22px"><div style="width:72px;height:72px;border-radius:36px;background:var(--honey);color:var(--ink);display:flex;align-items:center;justify-content:center">${ic('check',40,2.4)}</div>
+    <h1 style="font-size:30px;font-weight:800;line-height:1.1">${one ? 'Reserved with ' + esc(one.name) : `Reserved with ${n} producers`}</h1>
+    <p style="font-size:16px;line-height:1.5">${n > 1 ? `You’re buying from ${n} different producers, so here are the ${n} payments you need to make. Each producer has your details and will be in touch about payment and collection or delivery.` : `${esc(firstName(one))} has your details and will be in touch to arrange payment and ${orders[0].fulfilment === 'deliver' ? 'delivery' : 'collection' + (orders[0].slot ? ', ' + esc(orders[0].slot) : '')}.`}</p></header>
+  <main class="main narrow">
+    ${L.failed.length ? notice(`Couldn’t reserve with ${L.failed.map(x => esc(x.name)).join(' and ')}: ${esc(L.failed[0].msg)} Those items are still in your basket. <a href="#/basket">Go to basket</a>`, 'warn') : ''}
+    ${orders.map((o, ix) => orderCard(o, n > 1 ? `Payment ${ix + 1} of ${n}` : '')).join('')}
+    ${n > 1 ? `<div class="row between display" style="font-size:18px;font-weight:800;padding:4px 2px"><span>Total across ${n} payments</span><span class="num">${gbp(grand)}</span></div>` : ''}
+    <div class="row wrap" style="gap:10px"><a href="#/" class="btn btn-line" style="flex:1">Back to the map</a><a href="#/account" class="btn btn-line" style="flex:1">My reservations</a></div>
+  </main>${tabbar('basket')}`;
+  return { html };
 }
 
 /* ---------- Order page (buyer) ---------- */
 async function orderView(id){
   if (!uid()) return { html: `${topbar('#/account', 'Order')}<main class="main narrow">${signInPrompt('Log in to see this order', '/order/' + id)}</main>${tabbar('account')}` };
-  const r = await data('order:' + id, async () => {
-    const { data: o, error } = await sb.from('orders').select('*, order_lines(*), sellers(name, person, place)').eq('id', id).maybeSingle();
-    let pay = null;
-    if (o) { const p = await sb.rpc('payment_details', { p_order_id: id }); pay = (p.data && p.data[0]) || null; }
-    return { data: o && { ...o, pay }, error };
-  });
-  const o = r.data;
+  const o = (await fetchOrder(id)).data;
   if (!o) return { html: `${topbar('#/account', 'Order')}<main class="main narrow">${notice('Order not found.', 'warn')}</main>${tabbar('account')}` };
-  const s = o.sellers || { name: 'the seller', person: '' }, who = firstName(s), fresh = st.justPlaced === o.id;
-  const html = `
-  ${fresh ? `<header class="hero" style="gap:14px;padding-bottom:22px"><div style="width:72px;height:72px;border-radius:36px;background:var(--honey);color:var(--ink);display:flex;align-items:center;justify-content:center">${ic('check',40,2.4)}</div>
-    <h1 style="font-size:30px;font-weight:800;line-height:1.1">Reserved with ${esc(s.name)}</h1><p style="font-size:16px;line-height:1.5">${esc(who)} has your details and will be in touch to arrange payment and ${o.fulfilment === 'deliver' ? 'delivery' : 'collection' + (o.slot ? ', ' + esc(o.slot) : '')}.</p></header>` : topbar('#/account', 'Order ' + esc(o.ref))}
-  <main class="main narrow">
-    <section class="card col" style="padding:14px;gap:8px">
-      <div class="row between"><strong>${esc(o.ref)}</strong><span class="status ${o.status}">${{ new: 'Reserved', collected: 'Collected', cancelled: 'Cancelled' }[o.status]}</span></div>
-      <span class="small muted">${esc(s.name)} · ${fmtDate(o.created_at)} · ${o.fulfilment === 'deliver' ? 'Delivery' : 'Collection' + (o.slot ? ' ' + esc(o.slot) : '')}</span>
-      <div class="divider"></div>
-      ${(o.order_lines || []).map(l => `<div class="row between"><span>${l.qty} × ${esc(l.name)}</span><span class="num">${gbp(l.qty * l.price)}</span></div>`).join('')}
-      ${Number(o.delivery_fee) ? `<div class="row between"><span>Delivery</span><span class="num">${gbp(o.delivery_fee)}</span></div>` : ''}
-      <div class="row between" style="font-weight:700;padding-top:6px;border-top:1px solid var(--rule)"><span>To pay ${esc(who)}</span><span class="num">${gbp(o.total)}</span></div>
-    </section>
-    ${o.pay && o.status === 'new' ? `<section class="card col" style="padding:16px;gap:10px"><div class="row" style="gap:10px">${ic('bank',24,1.8,'#8B6B4A')}<h2 style="font-size:18px">Paying by bank transfer?</h2></div>
-      <div class="num" style="display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:15px"><span class="muted">Account name</span><strong>${esc(o.pay.bank_name)}</strong><span class="muted">Sort code</span><strong>${esc(o.pay.sort_code)}</strong><span class="muted">Account no.</span><strong>${esc(o.pay.account_no)}</strong><span class="muted">Reference</span><strong>${esc(o.ref)}</strong><span class="muted">Amount</span><strong>${gbp(o.total)}</strong></div>
-      <p class="small muted">Use these if ${esc(who)} asks you to pay by transfer.</p></section>` : ''}
-    <a href="#/" class="btn btn-line full">Back to the map</a>
-  </main>${tabbar('account')}`;
-  return { html };
+  return { html: `${topbar('#/account', 'Order ' + esc(o.ref))}
+  <main class="main narrow">${orderCard(o, '')}<a href="#/" class="btn btn-line full">Back to the map</a></main>${tabbar('account')}` };
 }
 
 /* ---------- Auth ---------- */
@@ -800,6 +847,7 @@ async function route(){
     case '': return homeView();
     case 'seller': return parts[1] ? sellerView(parts[1]) : homeView();
     case 'basket': return basketView();
+    case 'reserved': return reservedView();
     case 'order': return orderView(parts[1]);
     case 'login': return loginView(q);
     case 'signup': return signupView(q);
@@ -878,19 +926,18 @@ app.addEventListener('click', async (e) => {
     case 'zoom': st.zoom = id; return refresh();
     case 'unzoom': st.zoom = null; return refresh();
     case 'q-inc': case 'q-dec': {
-      const sid = (parseHash().parts[0] === 'seller') ? parseHash().parts[1] : st.basket.sellerId;
+      const B = st.basket.sellers;
+      const sid = Object.keys(B).find(k => B[k].qty[id] != null) || (parseHash().parts[0] === 'seller' ? parseHash().parts[1] : null);
       const r = await fetchSeller(sid); const s = r.data; if (!s) return;
-      if (st.basket.sellerId !== s.id) {
-        if (basketCount() && !confirm('Your basket has items from another seller. Start a new basket with ' + s.name + '?')) return;
-        st.basket = { sellerId: s.id, qty: {}, mode: s.collect ? 'collect' : 'deliver', slot: '' };
-      }
       const it = (s.items || []).find(i => i.id === id); if (!it) return;
-      st.basket.qty[id] = Math.max(0, Math.min(it.stock, (st.basket.qty[id] || 0) + (act === 'q-inc' ? 1 : -1)));
-      if (!st.basket.qty[id]) delete st.basket.qty[id];
-      saveBasket(); return refresh(); }
-    case 'basket-clear': st.basket = { sellerId: null, qty: {}, mode: 'collect', slot: '' }; saveBasket(); return refresh();
-    case 'mode': st.basket.mode = id; saveBasket(); return refresh();
-    case 'slot': st.basket.slot = id; saveBasket(); st.reserveError = ''; return refresh();
+      const e = B[s.id] = B[s.id] || { qty: {}, mode: s.collect ? 'collect' : 'deliver', slot: '' };
+      e.qty[id] = Math.max(0, Math.min(it.stock, (e.qty[id] || 0) + (act === 'q-inc' ? 1 : -1)));
+      if (!e.qty[id]) delete e.qty[id];
+      tidyBasket(); saveBasket(); st.reserveError = ''; return refresh(); }
+    case 'basket-clear': st.basket = { sellers: {} }; saveBasket(); return refresh();
+    case 'basket-remove': delete st.basket.sellers[b.dataset.sid]; saveBasket(); return refresh();
+    case 'mode': { const e = st.basket.sellers[b.dataset.sid]; if (e) { e.mode = id; saveBasket(); } return refresh(); }
+    case 'slot': { const e = st.basket.sellers[b.dataset.sid]; if (e) { e.slot = id; saveBasket(); } st.reserveError = ''; return refresh(); }
     case 'reserve': return reserve();
     case 'notify': {
       if (!uid()) return go('#/login?next=' + encodeURIComponent(location.hash.slice(1)));
