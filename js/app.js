@@ -116,7 +116,7 @@ function sitebar(){
     ${links.map(l => `<a href="${l[0]}" class="sb-link" ${active === l[2] ? 'aria-current="page"' : ''}>${l[1]}${l[2] === 'basket' && n ? `<span class="sb-badge">${n}</span>` : ''}</a>`).join('')}</div></nav>`;
 }
 /* Wordmark: "Pitchfork" plus a spiked pitchfork on its side as the final E */
-const wordmark = () => `<span aria-label="Pitchforke" role="img" class="wordmark"><span aria-hidden="true">Pitchfork</span><svg class="fork-e" viewBox="0 1.5 40 47" aria-hidden="true"><path d="M12 5V45 M12 25H2.5" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path d="M11 1.5L38 5L11 8.5Z M11 21.5L35 25L11 28.5Z M11 41.5L38 45L11 48.5Z" fill="currentColor"/></svg></span>`;
+const wordmark = () => `<span aria-label="Pitchforke" role="img" class="wordmark"><span aria-hidden="true">Pitchfork</span><svg class="fork-e" viewBox="0 -4 40 52.5" aria-hidden="true"><path d="M12 5V45 M12 25H2.5" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path d="M11 2H25Q32 2 37 -4Q34 8 25 8.5H11Z M11 22H23Q30 22 34 16Q32 28 23 28.5H11Z M11 42H25Q32 42 37 36Q34 48 25 48.5H11Z" fill="currentColor"/></svg></span>`;
 function basketCount(){ return Object.values(st.basket.sellers).reduce((a, x) => a + sellerCount(x), 0); }
 function tabbar(active){
   const n = basketCount();
@@ -228,7 +228,7 @@ async function homeView(){
   const html = `
   <header class="hero">
     <div class="row between m-only"><a href="#/" class="brand">${wordmark()}</a></div>
-    <p class="hero-tag" style="font-size:15px">Buy direct from local small producers</p>
+    <p class="hero-tag" style="font-size:15px">Buy direct from local producers</p>
     <div class="row" style="gap:6px;align-self:flex-start;padding:6px 12px 6px 8px;border-radius:999px;background:var(--brand-dk);font-size:13px;font-weight:600">${ic('pinMark',16,2.2,'#D8B572')}Within ${CFG.radiusMiles} miles of ${esc(CFG.centre.name)}</div>
   </header>
   <main class="main home-grid">
